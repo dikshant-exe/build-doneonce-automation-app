@@ -46,7 +46,7 @@ export function Panel({ children, className = "" }: { children: ReactNode; class
 
 export function PanelHead({ title, note, right }: { title: string; note?: ReactNode; right?: ReactNode }) {
   return (
-    <div className="flex items-start justify-between gap-4 border-b border-[var(--line)] px-5 py-4">
+    <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--line)] px-5 py-4">
       <div>
         <h2 className="text-sm font-medium text-[var(--ink)]">{title}</h2>
         {note && <p className="mt-0.5 text-xs text-[var(--ink-soft)]">{note}</p>}

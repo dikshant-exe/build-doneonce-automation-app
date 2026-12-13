@@ -66,7 +66,7 @@ describe("errors and housekeeping", () => {
     await json("POST", "/api/runs", { workflowId: id, mode: "single", start: false, input: { recipient: "a@example.com", subject: "S", message: "M", attachment: "INV-1041" } });
     const browser = await chromium.launch();
     try {
-      const page = await browser.newPage({ viewport: { width: 390, height: 800 } });
+      const page = await browser.newPage({ viewport: { width: 360, height: 800 } });
       const crashes: string[] = [];
       page.on("pageerror", (e) => crashes.push(e.message));
       for (const path of ["/", "/teach", "/library", "/runs/new", `/runs/new?workflowId=${id}`, "/runs", "/inbox", "/email", "/settings", `/workflows/${id}`]) {

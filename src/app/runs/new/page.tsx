@@ -238,7 +238,7 @@ function Setup() {
               title="1 · Import a client CSV"
               note="Parsed locally; nothing is uploaded"
               right={
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <label className="cursor-pointer rounded-md border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-semibold hover:bg-stone-50">
                     Choose file
                     <input type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
