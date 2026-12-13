@@ -20,8 +20,8 @@ export async function POST(req: Request) {
         body: String(body.body ?? ""),
         attachmentColumn: body.attachmentColumn ? String(body.attachmentColumn) : undefined,
       });
-      await addDrafts(messages);
-      return NextResponse.json({ added: messages.length, blocked });
+      const added = await addDrafts(messages);
+      return NextResponse.json({ added, already: messages.length - added, blocked });
     }
     if (body.action === "edit") await editDraft(String(body.id), { to: String(body.to).trim(), subject: String(body.subject), body: String(body.body) });
     else if (body.action === "approve") await approve(Array.isArray(body.items) ? body.items : []);

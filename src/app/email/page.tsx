@@ -71,7 +71,7 @@ export default function EmailPage() {
 
   const prepare = () =>
     run(async () => {
-      const r = await call<{ added: number; blocked: { line: number; reason: string }[] }>("/api/email", {
+      const r = await call<{ added: number; already: number; blocked: { line: number; reason: string }[] }>("/api/email", {
         action: "compose",
         csv,
         toColumn: to,
@@ -80,7 +80,7 @@ export default function EmailPage() {
         body,
       });
       setBlocked(r.blocked);
-      setNotice(`${r.added} draft${r.added === 1 ? "" : "s"} ready to check below. Nothing has been sent.`);
+      setNotice(`${r.added} draft${r.added === 1 ? "" : "s"} ready to check below.${r.already ? ` ${r.already} already on the list, not added again.` : ""} Nothing has been sent.`);
     });
 
   const send = () => {

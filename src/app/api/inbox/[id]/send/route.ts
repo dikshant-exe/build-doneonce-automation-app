@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { outbox } from "@/db/schema";
 import { getReview, hashContent } from "@/lib/store";
-import { messageHash, sendApproved } from "@/lib/email/outbox";
+import { dropUnsent, messageHash, sendApproved } from "@/lib/email/outbox";
 import { jsonError, messageOf } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
@@ -25,9 +25,18 @@ export async function POST(_req: Request, ctx: { params: Promise<{ id: string }>
     if (row && !["failed", "approved"].includes(row.status)) return jsonError(`This draft was already queued (${row.status}). See the Email page.`, 409);
     if (row) await db.delete(outbox).where(eq(outbox.id, row.id));
     [row] = await db.insert(outbox).values({ ...message, reviewId: id, contentHash, approvedHash: contentHash, status: "approved" }).returning();
-    await sendApproved([row!.id]);
+    try {
+      await sendApproved([row!.id]);
+    } finally {
+      // If it certainly did not go, it must not wait on the Email page to be sent later.
+      const [left] = await db.select().from(outbox).where(eq(outbox.id, row!.id));
+      if (left && (left.status === "approved" || left.status === "failed")) {
+        await dropUnsent(id);
+        row = { ...row!, error: left.error };
+      }
+    }
     const [after] = await db.select().from(outbox).where(eq(outbox.id, row!.id));
-    if (after?.status !== "sent") return jsonError(after?.error ?? "The email was not sent.", 502);
+    if (after?.status !== "sent") return jsonError(after?.error ?? row!.error ?? "The email was not sent.", 502);
     return NextResponse.json({ ok: true });
   } catch (err) {
     return jsonError(messageOf(err));

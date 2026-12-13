@@ -85,8 +85,18 @@ export function compose(opts: { csv: string; toColumn: string; subject: string; 
 
 export const listOutbox = () => db.select().from(outbox).orderBy(asc(outbox.createdAt));
 
+/** Returns how many were new. An identical email already on the list is not added again. */
 export async function addDrafts(messages: Message[]) {
-  for (const m of messages) await db.insert(outbox).values({ ...m, contentHash: messageHash(m) });
+  const have = new Set((await listOutbox()).filter((r) => r.status !== "failed").map((r) => r.contentHash));
+  let added = 0;
+  for (const m of messages) {
+    const contentHash = messageHash(m);
+    if (have.has(contentHash)) continue;
+    have.add(contentHash);
+    await db.insert(outbox).values({ ...m, contentHash });
+    added++;
+  }
+  return added;
 }
 
 const get = async (id: string) => (await db.select().from(outbox).where(eq(outbox.id, id)).limit(1))[0];
@@ -112,6 +122,11 @@ export async function approve(items: { id: string; contentHash: string }[]) {
     }
     await db.update(outbox).set({ status: "approved", approvedHash: contentHash, error: null }).where(eq(outbox.id, id));
   }
+}
+
+/** Forget a queued inbox email that has certainly not gone. "sent" and "uncertain" stay. */
+export async function dropUnsent(reviewId: string) {
+  await db.delete(outbox).where(and(eq(outbox.reviewId, reviewId), inArray(outbox.status, ["draft", "approved", "failed"])));
 }
 
 export async function removeDraft(id: string) {

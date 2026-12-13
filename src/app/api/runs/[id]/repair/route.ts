@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { allSteps, getRun, getSpec, patchBatchItem, patchRun, patchStep, saveSpecVersion } from "@/lib/store";
-import { startRun } from "@/lib/runtime/runner";
+import { controlRun, startRun } from "@/lib/runtime/runner";
 import { jsonError, messageOf, readJson } from "@/lib/api";
 import { validateSpec, type Locator } from "@/lib/workflow/schema";
 
@@ -22,6 +22,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     return jsonError("Invalid JSON body");
   }
   if (!body.stepId) return jsonError("stepId is required");
+  if (run.status === "cancelled") return jsonError("This run was cancelled.", 409);
 
   try {
     const spec = await getSpec(run.workflowId, run.workflowVersion);
@@ -43,7 +44,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     }
 
     if (body.action === "cancel") {
-      await patchRun(id, { status: "cancelled", finishedAt: new Date() });
+      await controlRun(id, "cancel");
       return NextResponse.json({ ok: true, action: "cancel" });
     }
 
@@ -66,7 +67,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     await patchRun(id, { workflowVersion: saved.version, status: "queued", error: null });
 
     const fresh = await allSteps(id);
-    for (const r of fresh.filter((s) => s.stepId === body.stepId && (s.status === "failed" || s.status === "uncertain"))) {
+    for (const r of fresh.filter((s) => s.stepId === body.stepId && s.status === "failed" && s.error?.code === "locator-not-found")) {
       await patchStep(r.id, { status: "pending", error: null, attempts: 0, finishedAt: null });
       if (r.batchItemId) await patchBatchItem(r.batchItemId, { status: "pending", error: null, finishedAt: null });
     }

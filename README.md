@@ -3,6 +3,8 @@
 Do a browser task once while DoneOnce watches. Then repeat it for a whole list.
 It runs on your own computer.
 
+**[Website](https://dikshant-exe.github.io/build-doneonce-automation-app/)** · **[Download](../../releases/latest)**
+
 ![Batch run](docs/screenshots/batch-run.png)
 
 ## Download

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { decideReview, getReview, listReviews, patchBatchItem, patchRun } from "@/lib/store";
+import { dropUnsent } from "@/lib/email/outbox";
+import { decideReview, getRun, getReview, listReviews, patchBatchItem, patchRun } from "@/lib/store";
 import { startRun } from "@/lib/runtime/runner";
 import { jsonError, messageOf, readJson } from "@/lib/api";
 
@@ -26,7 +27,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     if (action === "edit" && (await getReview(id))?.kind === "structured-change") {
       return jsonError("This action cannot be edited. Reject it and run again with the right values.");
     }
+    const before = await getReview(id);
+    if (before?.kind === "structured-change" && (await getRun(before.runId))?.status === "cancelled") {
+      return jsonError("That run was cancelled, so there is nothing to approve.", 409);
+    }
     const updated = await decideReview(id, action, body.payload);
+    // 3. A changed or rejected draft must not stay queued as an email.
+    if (action !== "approve") await dropUnsent(id);
 
     // Any pending review for the same batch item becomes invalidated when the
     // content changes, because approval was bound to the previous content.

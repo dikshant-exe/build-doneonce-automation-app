@@ -458,6 +458,24 @@ export default function StudioPage({ params }: { params: Promise<{ id: string }>
                   </label>
                 </div>
 
+                {(step.kind === "click" || step.kind === "press") && (
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={step.approval}
+                      onChange={(e) =>
+                        patchStep(step.id, (s) => {
+                          const on = e.target.checked;
+                          s.approval = on;
+                          s.sideEffect = on ? "external-write" : "read";
+                          s.retries = { ...s.retries, max: on ? 0 : 1, classify: on ? "external-write" : "read" };
+                        })
+                      }
+                    />
+                    Ask me before this step. Turn off only if it changes nothing.
+                  </label>
+                )}
+
                 <div>
                   <p className="text-xs font-medium text-[var(--ink-soft)]">Expected observable result</p>
                   <div className="mt-1 flex gap-2">

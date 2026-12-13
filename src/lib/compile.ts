@@ -76,20 +76,29 @@ export function inferInput(e: RecordedEvent): InferredInput {
   };
 }
 
-/** Is this click the one that produces the external/local effect? */
-/** Does this action change something on a real site? Then a person approves it first. */
-function needsApproval(e: RecordedEvent): boolean {
-  const text = `${e.target?.text ?? ""} ${e.target?.name ?? ""} ${e.target?.label ?? ""}`.toLowerCase();
-  if (e.type === "press") return !/search|find|filter|log ?in|sign ?in/.test(`${text} ${e.target?.type} ${e.target?.placeholder}`.toLowerCase());
-  if (/\b(send|submit|save|pay|buy|order|delete|remove|publish|post|confirm|approve|transfer|book|apply|create|add|update|share|invite)\b/.test(text)) return true;
-  return e.target?.type === "submit" && !/search|find|filter|log ?in|sign ?in|next|continue|go\b/.test(text);
+const CHANGES =
+  /\b(send|submit|save|pay|buy|order|delete|remove|publish|post|reply|comment|confirm|approve|accept|reject|decline|transfer|withdraw|deposit|donate|refund|book|apply|create|add|update|share|invite|follow|like|vote|report|block|register|sign ?up|join|leave|subscribe|unsubscribe|enrol+|checkout|check out|place|finish|complete|upload|archive|move|assign)\b/;
+const HARMLESS = /\b(search|find|filter|sort|log ?in|sign ?in|next|back|previous|close|menu|show|hide|view|open|expand|collapse|more|details|tab)\b/;
+
+/**
+ * Does this action change something on a real site? Then a person approves it first.
+ * A button we don't recognise counts as a change: better to ask once too often.
+ */
+export function needsApproval(e: RecordedEvent): boolean {
+  const t = e.target;
+  const text = `${t?.text ?? ""} ${t?.name ?? ""} ${t?.label ?? ""}`.toLowerCase();
+  if (e.type === "press") return !/search|find|filter|log ?in|sign ?in/.test(`${text} ${t?.type} ${t?.placeholder}`.toLowerCase());
+  if (CHANGES.test(text)) return true;
+  const button = t?.tag === "button" || t?.role === "button" || t?.type === "submit" || t?.type === "button" || t?.type === "image";
+  return button && !HARMLESS.test(text);
 }
 
 const isRealSite = (e: RecordedEvent) => !/^https?:\/\/(127\.0\.0\.1|localhost)(:|\/)/.test(e.url);
 
 function isDraftTrigger(e: RecordedEvent): boolean {
   const text = `${e.target?.text ?? ""} ${e.target?.name ?? ""}`.toLowerCase();
-  return /\bdraft\b/.test(text) || e.target?.testId === "create-draft";
+  // Only the sample portal has a mailbox to check, so only there is a click a "draft".
+  return !isRealSite(e) && (/\bdraft\b/.test(text) || e.target?.testId === "create-draft");
 }
 
 export interface CompileResult {

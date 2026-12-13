@@ -29,6 +29,12 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       if (!wf || !spec) return jsonError("Workflow not found", 404);
       const cleanSpec = stripSecrets(spec);
       delete cleanSpec.provenance.reviewedAt; // approval never travels with a package
+      // What you typed while teaching stays on this computer.
+      for (const input of cleanSpec.inputs) delete input.example;
+      for (const step of cleanSpec.steps) {
+        if (step.evidence) delete step.evidence.observedValue;
+        if (step.kind === "select") step.expected = { kind: "none", value: "" };
+      }
       if (body.includeEvidence === false) for (const step of cleanSpec.steps) delete step.evidence;
       const pkg = {
         packageVersion: 1 as const,

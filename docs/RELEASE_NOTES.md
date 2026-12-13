@@ -1,3 +1,16 @@
+## Fixed in 0.3.1
+
+Safety fixes. Please update.
+
+- A cancelled run can no longer be approved and submitted
+- Repairing a step never repeats a change that may already have happened
+- A rejected or edited draft no longer stays queued as an email
+- On real websites, more buttons ask before clicking
+- The same email is not queued twice
+- Fixed a list run that could loop after a restart, and a step that could stay "running"
+- Exported workflows no longer contain what you typed
+- Attachments over 10 MB upload correctly
+
 ## New in 0.3.0
 
 - History page: search, filter and delete past runs

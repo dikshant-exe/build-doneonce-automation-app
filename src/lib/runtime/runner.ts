@@ -8,7 +8,7 @@ import { eq } from "drizzle-orm";
 import { runSteps, runs as runsTable } from "@/db/schema";
 import {
   allSteps,
-  createReview,
+  createReview, decideReview,
   createStepRows,
   findMatchingDraft,
   getRun,
@@ -47,11 +47,28 @@ export function isRunActive(runId: string) {
   return executors.has(runId);
 }
 
+/** After a cancel, nothing that was waiting for a yes can still happen. */
+async function withdrawApprovals(runId: string) {
+  for (const s of await allSteps(runId)) if (s.status === "awaiting-review") await patchStep(s.id, { status: "cancelled" });
+  for (const r of await listReviews(runId)) {
+    if (r.kind !== "structured-change" || r.status === "rejected") continue;
+    await decideReview(r.id, "reject");
+    if (r.batchItemId) {
+      const item = (await listBatchItems(runId)).find((i) => i.id === r.batchItemId);
+      if (item?.status === "awaiting-review") await patchBatchItem(item.id, { status: "cancelled" });
+    }
+  }
+}
+
 export async function controlRun(runId: string, action: "pause" | "resume" | "cancel"): Promise<void> {
   const ex = executors.get(runId);
   if (ex) {
     if (action === "pause") ex.flags.pause = true;
-    if (action === "cancel") ex.flags.cancel = true;
+    if (action === "cancel") {
+      ex.flags.cancel = true;
+      await patchRun(runId, { status: "cancelled", finishedAt: new Date() });
+      await withdrawApprovals(runId);
+    }
     if (action === "resume") ex.flags.pause = false;
     return;
   }
@@ -68,6 +85,7 @@ export async function controlRun(runId: string, action: "pause" | "resume" | "ca
     for (const i of items) {
       if (i.status === "pending" || i.status === "running") await patchBatchItem(i.id, { status: "cancelled" });
     }
+    await withdrawApprovals(runId);
   }
 }
 
@@ -178,10 +196,12 @@ class RunExecutor {
         await this.finalizeSingle(spec);
       } else {
         // Re-read each time: an approval given mid-run puts its row back in the queue.
+        const tried = new Set<string>();
         for (;;) {
           if (this.flags.cancel || this.flags.pause) break;
-          const item = (await listBatchItems(this.runId)).find((i) => i.status === "pending" || i.status === "interrupted");
+          const item = (await listBatchItems(this.runId)).find((i) => i.status === "pending" || (i.status === "interrupted" && !tried.has(i.id)));
           if (!item) break;
+          tried.add(item.id);
           await patchBatchItem(item.id, { status: "running" });
           const rows = (await allSteps(this.runId)).filter((r) => r.batchItemId === item.id);
           if (!rows.length) {
@@ -284,11 +304,22 @@ class RunExecutor {
         }
       }
 
+      const maxAttempts = 1 + (step.retries.classify === "external-write" ? 0 : step.retries.max);
       let attempts = row.attempts + 1;
+      // A step that never reached the site, or only reads it, may start counting again.
+      if (step.sideEffect === "read" || (row.status === "failed" && row.error?.code === "locator-not-found")) {
+        if (attempts > maxAttempts) attempts = 1;
+      } else if (attempts > maxAttempts) {
+        await patchStep(row.id, {
+          status: "uncertain",
+          error: { code: "effect-uncertain", message: "This may already have been done.", hint: "Check the site yourself. DoneOnce will not try this again." },
+          finishedAt: new Date(),
+        });
+        return;
+      }
       const startedAt = new Date();
       await patchStep(row.id, { status: "running", attempts, startedAt, error: null });
 
-      const maxAttempts = 1 + (step.retries.classify === "external-write" ? 0 : step.retries.max);
       let lastError: StepErrorShape | null = null;
       let done = false;
 
@@ -492,6 +523,12 @@ class RunExecutor {
     const itemReviews = (await listReviews(this.runId)).filter((r) => r.batchItemId === itemId);
 
     if (this.flags.cancel) return;
+    // A change that may have happened is for you to check; it is never picked up again.
+    const unsure = rows.find((r) => r.status === "uncertain" && r.actionKind !== "draft");
+    if (unsure) {
+      await patchBatchItem(itemId, { status: "failed", error: unsure.error, finishedAt: new Date() });
+      return;
+    }
     if (failed) {
       await patchBatchItem(itemId, { status: "failed", error: failed.error, finishedAt: new Date() });
       return;
@@ -525,6 +562,11 @@ class RunExecutor {
     const pending = rows.find((r) => r.status === "pending" || r.status === "running");
     if (this.flags.cancel) {
       await patchRun(this.runId, { status: "cancelled", finishedAt: new Date() });
+      return;
+    }
+    const unsure = rows.find((r) => r.status === "uncertain" && r.actionKind !== "draft");
+    if (unsure) {
+      await patchRun(this.runId, { status: "needs-attention", error: unsure.error, finishedAt: new Date() });
       return;
     }
     if (this.flags.repair || (failed && failed.error?.code === "locator-not-found")) {

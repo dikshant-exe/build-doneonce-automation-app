@@ -6,4 +6,6 @@ export async function register() {
   await migrate(db, { migrationsFolder: "drizzle" });
   const { recoverOutbox } = await import("@/lib/email/outbox");
   await recoverOutbox();
+  const { reconcileInterruptedRuns } = await import("@/lib/runtime/runner");
+  await reconcileInterruptedRuns();
 }
