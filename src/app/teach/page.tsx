@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { call } from "@/lib/client";
 import { Panel, PanelHead, StatusChip, Btn, inputCls } from "@/components/ui";
 
 interface RecEvent {
@@ -70,12 +71,19 @@ export default function TeachPage() {
 
   async function signIn(action: "open" | "close") {
     setError("");
-    const res = await fetch("/api/browser", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ action, url: site }),
-    });
-    if (!res.ok) setError((await res.json()).error ?? "Could not open the browser");
+    try {
+      await call("/api/browser", { action, url: site });
+    } catch (err) {
+      setError(err instanceof TypeError ? "Can’t reach DoneOnce." : (err as Error).message);
+    }
+  }
+
+  async function startOver() {
+    if (!session || !window.confirm("Throw away this recording?")) return;
+    await control("discard");
+    setSession(null);
+    setCompiled(null);
+    setError("");
   }
 
   async function start(mode: "portal" | "browser" = "portal") {
@@ -220,6 +228,7 @@ export default function TeachPage() {
                 <Btn onClick={() => control("pause")} disabled={busy || session.status !== "recording"} variant="ghost">Pause</Btn>
                 <Btn onClick={() => control("resume")} disabled={busy || session.status !== "paused"} variant="ghost">Resume</Btn>
                 <Btn onClick={() => control("stop")} disabled={busy || session.status === "stopped"} variant="danger">Stop</Btn>
+                <Btn onClick={startOver} disabled={busy} variant="quiet">Discard and start over</Btn>
                 {session.startUrl && <a
                   href={portalUrl}
                   target="_blank"

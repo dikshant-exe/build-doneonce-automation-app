@@ -18,6 +18,7 @@ export default function SettingsPage() {
   const [saved, setSaved] = useState({ password: false, key: false });
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [version, setVersion] = useState("");
 
   const apply = (d: { smtp: (typeof EMPTY_SMTP & { hasPassword: boolean }) | null; ai: (typeof EMPTY_AI & { hasKey: boolean }) | null }) => {
     if (d.smtp) setSmtp(d.smtp);
@@ -27,6 +28,7 @@ export default function SettingsPage() {
 
   useEffect(() => {
     call<Parameters<typeof apply>[0]>("/api/settings").then(apply).catch((e) => setError(e.message));
+    call<{ version: string }>("/api/health").then((d) => setVersion(d.version)).catch(() => undefined);
   }, []);
 
   const run = async (work: () => Promise<string>) => {
@@ -125,6 +127,28 @@ export default function SettingsPage() {
           </div>
         </form>
       </Panel>
+
+      <Panel>
+        <PanelHead title="Website sign-ins" note="The DoneOnce browser stays signed in to sites so workflows can run." />
+        <div className="p-5">
+          <Btn
+            variant="danger"
+            onClick={() => {
+              if (window.confirm("Sign out of every website in the DoneOnce browser?"))
+                void run(async () => (await call("/api/browser", { action: "forget" }), "Signed out of all websites."));
+            }}
+          >
+            Sign out of all websites
+          </Btn>
+        </div>
+      </Panel>
+
+      <p className="text-xs text-[var(--ink-soft)]">
+        DoneOnce {version} ·{" "}
+        <a className="underline" href="https://github.com/dikshant-exe/build-doneonce-automation-app/releases/latest" target="_blank" rel="noreferrer">
+          Check for a newer version
+        </a>
+      </p>
     </main>
   );
 }

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { and, asc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { outbox } from "@/db/schema";
 import { parseCsv } from "@/lib/csv";
@@ -118,12 +118,23 @@ export async function removeDraft(id: string) {
   await db.delete(outbox).where(and(eq(outbox.id, id), ne(outbox.status, "sending")));
 }
 
-const state = globalThis as typeof globalThis & { __doneonceSending?: boolean };
+const state = globalThis as typeof globalThis & { __doneonceSending?: boolean; __doneonceStop?: boolean };
+
+/** Takes effect before the next message; the one being sent finishes. */
+export function stopSending() {
+  if (state.__doneonceSending) state.__doneonceStop = true;
+}
+
+/** Tidy the list. Inbox drafts stay, so they cannot be sent a second time. */
+export async function clearSent() {
+  await db.delete(outbox).where(and(eq(outbox.status, "sent"), isNull(outbox.reviewId)));
+}
 
 /** Send every approved email, one at a time, never twice. */
 export async function sendApproved(ids?: string[]) {
   if (state.__doneonceSending) throw new Error("Already sending. Wait for it to finish.");
   state.__doneonceSending = true;
+  state.__doneonceStop = false;
   try {
     const settings = mailSettings();
     const transport = transportFor(settings);
@@ -134,6 +145,7 @@ export async function sendApproved(ids?: string[]) {
     const queue = await db.select().from(outbox).where(where).orderBy(asc(outbox.createdAt));
     let sent = 0;
     for (const row of queue) {
+      if (state.__doneonceStop) break; // the rest stay approved
       const claimed = await db.update(outbox).set({ status: "sending" }).where(and(eq(outbox.id, row.id), eq(outbox.status, "approved"))).returning();
       const m = claimed[0];
       if (!m) continue;

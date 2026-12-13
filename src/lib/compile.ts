@@ -467,7 +467,7 @@ function suggestName(events: RecordedEvent[]): string {
 function describe(events: RecordedEvent[]): string {
   const pages = [...new Set(events.map((e) => { try { return new URL(e.url).pathname; } catch { return e.url; } }))];
   const kinds = [...new Set(events.map((e) => e.type))];
-  return `Demonstrated ${events.length} action(s) (${kinds.join(", ")}) across ${pages.length} page(s): ${pages.join(" → ")}.`;
+  return `Recorded ${events.length} ${events.length === 1 ? "action" : "actions"} on ${pages.length} ${pages.length === 1 ? "page" : "pages"}: ${pages.join(" → ")}.`;
 }
 
 /** Optional, schema-validated model assistance. Never required for the demo. */

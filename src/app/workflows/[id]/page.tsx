@@ -167,8 +167,21 @@ export default function StudioPage({ params }: { params: Promise<{ id: string }>
     <main className="space-y-6 pt-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="mt-2 text-2xl font-semibold">{spec.name}</h1>
-          <p className="mt-1 max-w-2xl text-sm text-[var(--ink-soft)]">{spec.description}</p>
+          <input
+            aria-label="Workflow name"
+            className="mt-2 w-full max-w-2xl rounded-md border border-transparent bg-transparent text-2xl font-semibold hover:border-[var(--line)] focus:border-[var(--accent)]"
+            maxLength={120}
+            value={spec.name}
+            onChange={(e) => update((s) => { s.name = e.target.value; })}
+          />
+          <textarea
+            aria-label="Description"
+            className="mt-1 w-full max-w-2xl resize-y rounded-md border border-transparent bg-transparent text-sm text-[var(--ink-soft)] hover:border-[var(--line)] focus:border-[var(--accent)]"
+            rows={2}
+            maxLength={500}
+            value={spec.description}
+            onChange={(e) => update((s) => { s.description = e.target.value; })}
+          />
           <div className="mt-3 flex flex-wrap gap-2 text-xs">
             <span className="rounded-full bg-white px-2.5 py-1 font-semibold">{spec.steps.filter((s) => !s.excluded).length} active steps</span>
             <span className="rounded-full bg-white px-2.5 py-1 font-semibold">{spec.inputs.length} parameters</span>

@@ -67,6 +67,15 @@ export default function LibraryPage() {
     }
   };
 
+  const remove = async (w: Wf) => {
+    if (!window.confirm(`Delete "${w.name}" and its run history? This cannot be undone.`)) return;
+    setError("");
+    const res = await fetch(`/api/workflows/${w.id}`, { method: "DELETE" }).catch(() => null);
+    if (!res?.ok) return setError((await res?.json().catch(() => null))?.error ?? "Could not delete it.");
+    setMessage("Deleted.");
+    load();
+  };
+
   const importFile = async (file: File) => {
     setBusy(true);
     setError("");
@@ -129,7 +138,7 @@ export default function LibraryPage() {
       <Panel>
         <PanelHead title={`${filtered.length} workflow(s)`} note="Every edit saves a new version" />
         <ul className="divide-y divide-[var(--line)]">
-          {filtered.length === 0 && <li className="px-5 py-8 text-sm text-[var(--ink-soft)]">No workflows match “{query}”.</li>}
+          {filtered.length === 0 && <li className="px-5 py-8 text-sm text-[var(--ink-soft)]">{query ? `No workflows match “${query}”.` : "No workflows yet. Teach a task or import one."}</li>}
           {filtered.map((w) => (
             <li key={w.id} className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
               <div className="min-w-0">
@@ -148,6 +157,7 @@ export default function LibraryPage() {
                 <Btn href={`/workflows/${w.id}`} variant="ghost">Open</Btn>
                 <Btn onClick={() => act(w.id, "duplicate")} variant="ghost" disabled={busy}>Duplicate</Btn>
                 <Btn onClick={() => act(w.id, "export")} variant="ghost" disabled={busy}>Export</Btn>
+                <Btn onClick={() => void remove(w)} variant="quiet" disabled={busy}>Delete</Btn>
                 <Btn href={`/runs/new?workflowId=${w.id}`} variant="primary">Run</Btn>
               </div>
             </li>

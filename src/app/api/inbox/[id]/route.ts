@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { decideReview, getReview, listReviews, patchBatchItem, patchRun } from "@/lib/store";
 import { startRun } from "@/lib/runtime/runner";
-import { jsonError, messageOf } from "@/lib/api";
+import { jsonError, messageOf, readJson } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +13,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const { id } = await ctx.params;
   let body: { action?: "approve" | "reject" | "edit"; payload?: Record<string, unknown> };
   try {
-    body = await req.json();
+    body = await readJson(req);
   } catch {
     return jsonError("Invalid JSON body");
   }

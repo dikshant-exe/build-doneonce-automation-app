@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSpec } from "@/lib/store";
-import { jsonError, messageOf } from "@/lib/api";
+import { jsonError, messageOf, readJson } from "@/lib/api";
 import { inferColumnType, parseCsv, preflight } from "@/lib/csv";
 import { ATTACHMENT_INDEX } from "@/lib/portal/data";
 import { applyMapping, duplicateKeyFor, suggestMapping, type MappingEntry } from "@/lib/preflight";
@@ -10,12 +10,12 @@ export const dynamic = "force-dynamic";
 export async function POST(req: Request) {
   let body: { workflowId?: string; csv?: string; mapping?: Record<string, MappingEntry> };
   try {
-    body = await req.json();
+    body = await readJson(req);
   } catch {
     return jsonError("Invalid JSON body");
   }
-  if (!body.csv) return jsonError("csv text is required");
-  const spec = body.workflowId ? await getSpec(body.workflowId) : null;
+  if (typeof body.csv !== "string" || !body.csv) return jsonError("csv text is required");
+  const spec = typeof body.workflowId === "string" ? await getSpec(body.workflowId) : null;
   if (!spec) return jsonError("workflowId is required", 404);
 
   try {

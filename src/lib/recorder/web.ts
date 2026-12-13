@@ -1,4 +1,5 @@
 import { closeProfile, openProfile } from "@/lib/browser";
+import { friendlyError } from "@/lib/runtime/errors";
 import { PAGE_SCRIPT } from "@/lib/recorder/page-script";
 import { sanitizeEvent } from "@/lib/recorder/events";
 import { appendEvents, getRecording } from "@/lib/store";
@@ -33,6 +34,6 @@ export async function startWebRecording(recordingId: string, startUrl: string) {
     return context;
   } catch (err) {
     await closeProfile("teaching");
-    throw err;
+    throw new Error(friendlyError(err));
   }
 }

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { listBatchItems } from "@/lib/store";
 import { retryItem } from "@/lib/runtime/runner";
-import { jsonError, messageOf } from "@/lib/api";
+import { jsonError, messageOf, readJson } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +10,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string; it
   const { id, itemId } = await ctx.params;
   let body: { action?: string };
   try {
-    body = await req.json();
+    body = await readJson(req);
   } catch {
     body = {};
   }

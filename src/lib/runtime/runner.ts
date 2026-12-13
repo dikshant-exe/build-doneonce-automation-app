@@ -1,6 +1,7 @@
 import type { Page } from "playwright";
 import { closeProfile, isLocalOrigin, launchClean, openProfile } from "@/lib/browser";
 import { dataDir } from "@/lib/paths";
+import { friendlyError } from "@/lib/runtime/errors";
 import { approvalState, requestApproval } from "@/lib/runtime/approval";
 import { db } from "@/db";
 import { eq } from "drizzle-orm";
@@ -198,7 +199,7 @@ class RunExecutor {
         status: "failed",
         error: {
           code: "runner-crash",
-          message: `The execution service stopped: ${err instanceof Error ? err.message : String(err)}`,
+          message: `The run stopped: ${friendlyError(err)}`,
           hint: "Run history is preserved. Resume the run to continue from the last completed step.",
         },
         finishedAt: new Date(),
@@ -227,7 +228,7 @@ class RunExecutor {
         try {
           await executeStep(step, { page, spec, inputs, runDir: dir, simulate });
         } catch (err) {
-          const shape = err instanceof StepError ? err.toShape() : { code: "runtime-error", message: String(err) };
+          const shape = err instanceof StepError ? err.toShape() : { code: "runtime-error", message: friendlyError(err) };
           const next = rows.find((r) => r.status === "pending" || r.status === "failed")!;
           await patchStep(next.id, { status: "failed", error: { ...shape, message: `Could not restore the page before resuming: ${shape.message}` } });
           return;
@@ -329,7 +330,7 @@ class RunExecutor {
           const shape: StepErrorShape =
             err instanceof StepError
               ? err.toShape()
-              : { code: "runtime-error", message: err instanceof Error ? err.message : String(err) };
+              : { code: "runtime-error", message: friendlyError(err) };
 
           if (step.sideEffect === "external-write") {
             await this.handleExternalFailure(step, shape, row.id, batchItemId, inputs, page, startedAt);

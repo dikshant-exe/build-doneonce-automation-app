@@ -36,11 +36,12 @@ interface Review {
   payload: Record<string, unknown>;
 }
 interface RunState {
-  run: { id: string; status: string; mode: string; workflowVersion: number; csvName: string | null; error: { code: string; message: string; hint?: string } | null; startedAt: string | null; finishedAt: string | null; input: Record<string, unknown> };
+  run: { id: string; workflowId: string; status: string; mode: string; workflowVersion: number; csvName: string | null; error: { code: string; message: string; hint?: string } | null; startedAt: string | null; finishedAt: string | null; input: Record<string, unknown> };
   workflow: { name: string; currentVersion: number } | null;
   steps: StepRow[];
   items: Item[];
   reviews: Review[];
+  spec: { steps: { id: string; label: string }[] } | null;
   execution: { active: boolean; interrupted: boolean; mode: string };
 }
 
@@ -69,7 +70,7 @@ export default function CockpitPage({ params }: { params: Promise<{ id: string }
       if (!res.ok) throw new Error(data.error ?? "Failed to load run");
       setState(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(err instanceof TypeError ? "Can’t reach DoneOnce." : err instanceof Error ? err.message : String(err));
     }
   }, [id]);
 
@@ -128,6 +129,7 @@ export default function CockpitPage({ params }: { params: Promise<{ id: string }
   }
 
   const { run, steps, items, reviews, workflow, execution } = state;
+  const labels = new Map(state.spec?.steps.map((s) => [s.id, s.label]));
   const mainSteps = steps.filter((s) => !s.batchItemId);
   const activeItem = items.find((i) => i.id === selectedItem) ?? items[0] ?? null;
   const itemSteps = activeItem ? steps.filter((s) => s.batchItemId === activeItem.id) : [];
@@ -155,7 +157,7 @@ export default function CockpitPage({ params }: { params: Promise<{ id: string }
             <StatusChip status={run.status} />
             <span>workflow v{run.workflowVersion}</span>
             <span>elapsed {elapsedLabel}</span>
-            {execution.active ? <span className="font-semibold text-[var(--accent)]">executor live</span> : null}
+            {execution.active ? <span className="font-semibold text-[var(--accent)]">Running now</span> : null}
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -164,6 +166,7 @@ export default function CockpitPage({ params }: { params: Promise<{ id: string }
             Resume
           </Btn>
           <Btn variant="danger" onClick={() => control("cancel")} disabled={["completed", "cancelled"].includes(run.status)}>Cancel</Btn>
+          <Btn variant="ghost" href={`/runs/new?workflowId=${state.run.workflowId}`}>Run again</Btn>
           <Btn variant="ghost" href={`/api/runs/${id}/export`}>Export results</Btn>
           <Btn variant="ghost" href="/inbox">Review inbox</Btn>
         </div>
@@ -311,7 +314,7 @@ export default function CockpitPage({ params }: { params: Promise<{ id: string }
                   <div className="flex flex-wrap items-center gap-3">
                     <span className="text-[11px] font-semibold tabular-nums text-[var(--ink-soft)]">{i + 1}</span>
                     <span className="rounded bg-white/70 px-2 py-0.5 text-[10px] font-medium">{s.actionKind}</span>
-                    <span className="flex-1 text-sm font-semibold">{s.stepId}</span>
+                    <span className="min-w-0 flex-1 text-sm font-semibold">{labels.get(s.stepId) ?? s.stepId}</span>
                     <StatusChip status={s.status} />
                     {dur && <span className="tnum text-xs text-[var(--ink-soft)]">{dur}</span>}
                     {s.attempts > 1 && <span className="text-[11px] font-medium text-[var(--ink-soft)]">attempt {s.attempts}</span>}

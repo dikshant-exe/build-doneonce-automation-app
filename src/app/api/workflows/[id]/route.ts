@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
-import { getSpec, getWorkflow, listVersions, saveSpecVersion } from "@/lib/store";
-import { jsonError, messageOf } from "@/lib/api";
+import { isRunActive } from "@/lib/runtime/runner";
+import { deleteWorkflow, runIdsFor, getSpec, getWorkflow, listVersions, saveSpecVersion } from "@/lib/store";
+import { jsonError, messageOf, readJson } from "@/lib/api";
 import { validateSpec, findSecrets } from "@/lib/workflow/schema";
 
 export const dynamic = "force-dynamic";
@@ -18,6 +19,14 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   });
 }
 
+export async function DELETE(_req: Request, ctx: { params: Promise<{ id: string }> }) {
+  const { id } = await ctx.params;
+  if (!(await getWorkflow(id))) return jsonError("Workflow not found", 404);
+  if ((await runIdsFor(id)).some(isRunActive)) return jsonError("This workflow is running. Cancel the run first.", 409);
+  await deleteWorkflow(id);
+  return NextResponse.json({ ok: true });
+}
+
 /** Save edits as a new version (rename, reorder, configure, exclude, resolve ambiguity). */
 export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
@@ -26,7 +35,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
 
   let body: { spec?: unknown; note?: string };
   try {
-    body = await req.json();
+    body = await readJson(req);
   } catch {
     return jsonError("Invalid JSON body");
   }

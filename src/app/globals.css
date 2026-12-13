@@ -63,3 +63,8 @@ body {
   font-weight: 600;
   color: var(--ink-soft);
 }
+
+/* Long names and addresses must never push a column wider than the screen. */
+main .grid > * {
+  min-width: 0;
+}

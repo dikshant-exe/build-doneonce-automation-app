@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { draftEmail, explainWorkflow } from "@/lib/ai";
 import { getSpec } from "@/lib/store";
-import { jsonError, messageOf } from "@/lib/api";
+import { jsonError, messageOf, readJson } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
-  const body = await req.json().catch(() => null);
+  const body = await readJson(req).catch(() => null);
   if (!body) return jsonError("Invalid JSON body");
   try {
     if (body.action === "email") {

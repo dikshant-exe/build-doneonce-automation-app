@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { closeProfile, profileOwner } from "@/lib/browser";
 import { controlRecording, getRecording, removeEvent } from "@/lib/store";
-import { jsonError, messageOf } from "@/lib/api";
+import { jsonError, messageOf, readJson } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +27,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const { id } = await ctx.params;
   let body: { action?: string; removeSeq?: number };
   try {
-    body = await req.json();
+    body = await readJson(req);
   } catch {
     return jsonError("Invalid JSON body");
   }

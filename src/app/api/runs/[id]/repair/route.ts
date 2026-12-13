@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { allSteps, getRun, getSpec, patchBatchItem, patchRun, patchStep, saveSpecVersion } from "@/lib/store";
 import { startRun } from "@/lib/runtime/runner";
-import { jsonError, messageOf } from "@/lib/api";
+import { jsonError, messageOf, readJson } from "@/lib/api";
 import { validateSpec, type Locator } from "@/lib/workflow/schema";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +17,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
 
   let body: { stepId?: string; locator?: Locator; action?: "replace" | "skip" | "cancel" };
   try {
-    body = await req.json();
+    body = await readJson(req);
   } catch {
     return jsonError("Invalid JSON body");
   }

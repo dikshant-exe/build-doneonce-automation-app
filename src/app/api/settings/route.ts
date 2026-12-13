@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { publicSettings, saveSettings } from "@/lib/settings";
 import { mailSettings, transportFor } from "@/lib/email/smtp";
-import { jsonError, messageOf } from "@/lib/api";
+import { jsonError, messageOf, readJson } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +11,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const body = (await req.json().catch(() => null)) as { action?: string; smtp?: unknown; ai?: unknown } | null;
+  const body = (await readJson(req).catch(() => null)) as { action?: string; smtp?: unknown; ai?: unknown } | null;
   if (!body) return jsonError("Invalid JSON body");
   try {
     if (body.action === "test-email") {

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createBatchItems, createRun, createStepRows, getRun, getSpec, listBatchItems, listReviews, listWorkflows } from "@/lib/store";
 import { controlRun } from "@/lib/runtime/runner";
-import { jsonError, messageOf } from "@/lib/api";
+import { jsonError, messageOf, readJson } from "@/lib/api";
 import { parseCsv, preflight } from "@/lib/csv";
 import { applyMapping, duplicateKeyFor, type MappingEntry } from "@/lib/preflight";
 import { ATTACHMENT_INDEX } from "@/lib/portal/data";
@@ -181,7 +181,7 @@ async function callTool(name: string, args: Record<string, unknown>): Promise<un
 export async function POST(req: Request) {
   let rpc: JsonRpc;
   try {
-    rpc = await req.json();
+    rpc = await readJson(req);
   } catch {
     return jsonError("Invalid JSON-RPC payload", 400);
   }

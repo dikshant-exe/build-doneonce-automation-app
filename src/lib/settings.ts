@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { dataDir } from "@/lib/paths";
@@ -32,7 +32,12 @@ const file = () => join(dataDir(), "settings.json");
 
 export function readSettings(): Settings {
   if (!existsSync(file())) return {};
-  return Settings.parse(JSON.parse(readFileSync(file(), "utf8")));
+  try {
+    return Settings.parse(JSON.parse(readFileSync(file(), "utf8")));
+  } catch {
+    renameSync(file(), `${file()}.damaged`); // keep it for you, start clean
+    return {};
+  }
 }
 
 export function publicSettings() {

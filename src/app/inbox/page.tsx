@@ -38,9 +38,9 @@ function Inbox() {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const res = await fetch("/api/inbox");
-    const data = await res.json();
-    if (res.ok) {
+    const res = await fetch("/api/inbox").catch(() => null);
+    const data = await res?.json().catch(() => null);
+    if (res?.ok && data) {
       setReviews(data.reviews ?? []);
       setSelectedId((cur) => cur ?? data.reviews?.[0]?.id ?? null);
     }

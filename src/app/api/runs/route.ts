@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { createRun, createStepRows, createBatchItems, getSpec, listRuns, patchRun } from "@/lib/store";
-import { jsonError, messageOf } from "@/lib/api";
+import { createRun, createStepRows, createBatchItems, getSpec, listRuns, listWorkflows, patchRun } from "@/lib/store";
+import { jsonError, messageOf, readJson } from "@/lib/api";
 import { parseCsv, preflight } from "@/lib/csv";
 import { ATTACHMENT_INDEX } from "@/lib/portal/data";
 import { applyMapping, duplicateKeyFor, type MappingEntry } from "@/lib/preflight";
@@ -10,9 +10,11 @@ import { validateRunInput } from "@/lib/validate";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const rows = await listRuns(50);
+  const rows = await listRuns(200);
+  const names = new Map((await listWorkflows()).map((w) => [w.id, w.name]));
   return NextResponse.json({
     runs: rows.map((r) => ({
+      workflowName: names.get(r.workflowId) ?? "Deleted workflow",
       id: r.id,
       workflowId: r.workflowId,
       workflowVersion: r.workflowVersion,
@@ -45,11 +47,12 @@ export async function POST(req: Request) {
     simulate?: "ambiguous" | "changed";
   };
   try {
-    body = await req.json();
+    body = await readJson(req);
   } catch {
     return jsonError("Invalid JSON body");
   }
-  if (!body.workflowId) return jsonError("workflowId is required");
+  if (typeof body.workflowId !== "string" || !body.workflowId) return jsonError("workflowId is required");
+  if (body.csv !== undefined && typeof body.csv !== "string") return jsonError("csv must be text");
   const spec = await getSpec(body.workflowId);
   if (!spec) return jsonError("Workflow not found", 404);
 

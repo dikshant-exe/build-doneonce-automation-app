@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { listWorkflows, createWorkflowFromSpec, getSpec, getWorkflow } from "@/lib/store";
-import { jsonError, messageOf } from "@/lib/api";
+import { jsonError, messageOf, readJson } from "@/lib/api";
 import { validateSpec, workflowPackageSchema, stripSecrets, findSecrets } from "@/lib/workflow/schema";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +29,7 @@ export async function GET() {
 export async function POST(req: Request) {
   let raw: unknown;
   try {
-    raw = await req.json();
+    raw = await readJson(req);
   } catch {
     return jsonError("Invalid JSON body");
   }

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { compileRecording } from "@/lib/compile";
 import { createWorkflowFromSpec, getRecording } from "@/lib/store";
-import { jsonError, messageOf } from "@/lib/api";
+import { jsonError, messageOf, readJson } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +14,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
 
   let body: { name?: string };
   try {
-    body = await req.json();
+    body = await readJson(req);
   } catch {
     body = {};
   }

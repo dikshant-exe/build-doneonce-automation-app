@@ -1,3 +1,13 @@
+## New in 0.3.0
+
+- History page: search, filter and delete past runs
+- Delete and rename workflows
+- CSV template download and "Run again"
+- Stop an email batch partway, download the results, clear sent mail
+- Sign out of all websites from Settings
+- Notification when something is waiting for approval
+- Fixes: bad input no longer crashes the server, clearer error messages, phone-sized screens, a banner when the app can't be reached
+
 ## Which file?
 
 | Computer | File |

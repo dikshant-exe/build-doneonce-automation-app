@@ -46,7 +46,7 @@ function Setup() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    fetch("/api/workflows").then((r) => r.json()).then((d) => setWorkflows(d.workflows ?? [])).catch(() => undefined);
+    fetch("/api/workflows").then((r) => r.json()).then((d) => setWorkflows(d.workflows ?? [])).catch(() => setError("Could not load your workflows. Check that DoneOnce is still running."));
   }, []);
 
   useEffect(() => {
@@ -54,12 +54,13 @@ function Setup() {
     fetch(`/api/workflows/${workflowId}`)
       .then((r) => r.json())
       .then((d) => {
+        if (!d.spec) return setError(d.error ?? "Workflow not found");
         setSpec(d.spec);
         const defaults: Record<string, string> = {};
         for (const i of d.spec.inputs) defaults[i.id] = i.example ?? "";
         setSingle(defaults);
       })
-      .catch((e) => setError(String(e)));
+      .catch(() => setError("Could not load this workflow. Check that DoneOnce is still running."));
   }, [workflowId]);
 
   const runPreflight = useCallback(
@@ -71,10 +72,10 @@ function Setup() {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ workflowId, csv: text, mapping: existing ?? mapping }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error ?? "Preflight failed");
+      }).catch(() => null);
+      const data = await res?.json().catch(() => null);
+      if (!res?.ok || !data) {
+        setError(data?.error ?? "Could not check the file. Is DoneOnce still running?");
         return;
       }
       setError("");
@@ -125,6 +126,17 @@ function Setup() {
     return [...map.entries()].sort((a, b) => a[0] - b[0]);
   }, [pf]);
 
+  const downloadTemplate = () => {
+    if (!spec) return;
+    const cell = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+    const text = [spec.inputs.map((i) => i.id), spec.inputs.map((i) => i.example ?? "")].map((r) => r.map(cell).join(",")).join("\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
+    a.download = "template.csv";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+
   if (!workflowId || !workflows.length) {
     return (
       <main className="space-y-6 pt-6">
@@ -133,6 +145,7 @@ function Setup() {
         </div>
         <Panel>
           <div className="divide-y divide-[var(--line)]">
+            {error && <p role="alert" className="p-5 text-sm text-red-800">{error}</p>}
             {workflows.length === 0 && <p className="p-5 text-sm text-[var(--ink-soft)]">No workflows yet — teach a task first.</p>}
             {workflows.map((w) => (
               <a key={w.id} href={`/runs/new?workflowId=${w.id}`} className="flex items-center justify-between px-5 py-4 hover:bg-stone-50">
@@ -230,7 +243,10 @@ function Setup() {
                     Choose file
                     <input type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
                   </label>
-                  <Btn variant="ghost" onClick={() => runPreflight(SAMPLE_CSV, "sample-clients.csv")}>Use sample CSV</Btn>
+                  <Btn variant="ghost" onClick={downloadTemplate} disabled={!spec}>Download template</Btn>
+                  {spec?.allowedOrigins.every((o) => /\/\/(127\.0\.0\.1|localhost)/.test(o)) && (
+                    <Btn variant="ghost" onClick={() => runPreflight(SAMPLE_CSV, "sample-clients.csv")}>Use sample CSV</Btn>
+                  )}
                 </div>
               }
             />

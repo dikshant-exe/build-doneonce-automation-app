@@ -32,6 +32,7 @@ export default function EmailPage() {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState(false);
 
   const load = useCallback(async () => {
     const [mail, stored, settings] = await Promise.all([
@@ -85,9 +86,26 @@ export default function EmailPage() {
   const send = () => {
     if (!window.confirm(`Send ${approved.length} real email${approved.length === 1 ? "" : "s"} now?`)) return;
     return run(async () => {
-      const r = await call<{ sent: number; total: number }>("/api/email", { action: "send" });
-      setNotice(`Sent ${r.sent} of ${r.total}.`);
+      setSending(true);
+      const progress = setInterval(() => void load().catch(() => undefined), 1500);
+      try {
+        const r = await call<{ sent: number; total: number }>("/api/email", { action: "send" });
+        setNotice(`Sent ${r.sent} of ${r.total}.`);
+      } finally {
+        clearInterval(progress);
+        setSending(false);
+      }
     });
+  };
+
+  const downloadResults = () => {
+    const cell = (v: string) => `"${(/^[=+\-@\t\r]/.test(v) ? `'${v}` : v).replace(/"/g, '""')}"`;
+    const rows = [["to", "subject", "status", "note"], ...messages.map((m) => [m.to, m.subject, m.status, m.error ?? ""])];
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([rows.map((r) => r.map(cell).join(",")).join("\r\n")], { type: "text/csv" }));
+    a.download = "email-results.csv";
+    a.click();
+    URL.revokeObjectURL(a.href);
   };
 
   return (
@@ -222,7 +240,18 @@ export default function EmailPage() {
           title="3. Check and send"
           note={`${drafts.length} to check · ${approved.length} approved`}
           right={
-            <div className="flex gap-2">
+            <div className="flex flex-wrap justify-end gap-2">
+              {sending && (
+                <Btn variant="danger" onClick={() => void call("/api/email", { action: "stop" }).catch((e) => setError(e.message))}>
+                  Stop sending
+                </Btn>
+              )}
+              {messages.length > 0 && <Btn variant="quiet" onClick={downloadResults}>Download results</Btn>}
+              {messages.some((m) => m.status === "sent") && (
+                <Btn variant="quiet" disabled={busy} onClick={() => void run(async () => void (await call("/api/email", { action: "clear-sent" })))}>
+                  Clear sent
+                </Btn>
+              )}
               <Btn
                 variant="ghost"
                 disabled={busy || !drafts.length}

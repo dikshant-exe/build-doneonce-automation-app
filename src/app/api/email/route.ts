@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { addDrafts, approve, compose, editDraft, listOutbox, removeDraft, sendApproved } from "@/lib/email/outbox";
-import { jsonError, messageOf } from "@/lib/api";
+import { addDrafts, approve, clearSent, compose, stopSending, editDraft, listOutbox, removeDraft, sendApproved } from "@/lib/email/outbox";
+import { jsonError, messageOf, readJson } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
@@ -9,7 +9,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const body = await req.json().catch(() => null);
+  const body = await readJson(req).catch(() => null);
   if (!body) return jsonError("Invalid JSON body");
   try {
     if (body.action === "compose") {
@@ -27,6 +27,8 @@ export async function POST(req: Request) {
     else if (body.action === "approve") await approve(Array.isArray(body.items) ? body.items : []);
     else if (body.action === "remove") await removeDraft(String(body.id));
     else if (body.action === "send") return NextResponse.json(await sendApproved());
+    else if (body.action === "stop") stopSending();
+    else if (body.action === "clear-sent") await clearSent();
     else return jsonError("Unknown action");
     return NextResponse.json({ messages: await listOutbox() });
   } catch (err) {

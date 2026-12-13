@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { allSteps, getRun, getSpec, getWorkflow, listBatchItems, listReviews } from "@/lib/store";
+import { deleteRun, allSteps, getRun, getSpec, getWorkflow, listBatchItems, listReviews } from "@/lib/store";
 import { isRunActive } from "@/lib/runtime/runner";
 import { jsonError } from "@/lib/api";
 
@@ -27,4 +27,12 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     reviews,
     execution: { active, interrupted, mode: run.mode },
   });
+}
+
+export async function DELETE(_req: Request, ctx: { params: Promise<{ id: string }> }) {
+  const { id } = await ctx.params;
+  if (!(await getRun(id))) return jsonError("Run not found", 404);
+  if (isRunActive(id)) return jsonError("This run is still going. Cancel it first.", 409);
+  await deleteRun(id);
+  return NextResponse.json({ ok: true });
 }

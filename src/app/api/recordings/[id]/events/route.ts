@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { appendEvents, getRecording } from "@/lib/store";
-import { jsonError, messageOf } from "@/lib/api";
+import { jsonError, messageOf, readJson } from "@/lib/api";
 import { sanitizeEvent } from "@/lib/recorder/events";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +27,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
 
   let body: { events?: unknown[] };
   try {
-    body = await req.json();
+    body = await readJson(req);
   } catch {
     return jsonError("Invalid JSON body");
   }

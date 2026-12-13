@@ -356,3 +356,23 @@ export async function findMatchingDraft(to: string, subject: string, body: strin
   const rows = await db.select().from(mailboxMessages).where(eq(mailboxMessages.direction, "draft")).orderBy(desc(mailboxMessages.createdAt));
   return rows.find((m) => m.to === to && m.subject === subject && m.body === body && (!since || m.createdAt >= since));
 }
+
+/* ---------------------------------------------------------------------- deleting */
+
+export async function deleteRun(id: string) {
+  await db.delete(reviewItems).where(eq(reviewItems.runId, id));
+  await db.delete(runSteps).where(eq(runSteps.runId, id));
+  await db.delete(batchItems).where(eq(batchItems.runId, id));
+  await db.delete(runs).where(eq(runs.id, id));
+}
+
+/** Removes the workflow, its versions and its run history. */
+export async function deleteWorkflow(id: string) {
+  for (const run of await db.select().from(runs).where(eq(runs.workflowId, id))) await deleteRun(run.id);
+  await db.delete(workflowVersions).where(eq(workflowVersions.workflowId, id));
+  await db.delete(workflows).where(eq(workflows.id, id));
+}
+
+export async function runIdsFor(workflowId: string) {
+  return (await db.select({ id: runs.id }).from(runs).where(eq(runs.workflowId, workflowId))).map((r) => r.id);
+}

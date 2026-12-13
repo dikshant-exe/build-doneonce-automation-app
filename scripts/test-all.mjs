@@ -8,7 +8,7 @@ const run = (cmd, env) => execSync(cmd, { stdio: "inherit", env: { ...process.en
 
 run("npm run typecheck && npm run lint && npm test && npm run build");
 
-for (const file of ["e2e", "site", "email", "mcp", "extension"]) {
+for (const file of ["e2e", "site", "email", "mcp", "errors", "extension"]) {
   const env = {
     DONEONCE_TOKEN: "test-token",
     DONEONCE_DATA: mkdtempSync(join(tmpdir(), "doneonce-")),

@@ -30,11 +30,18 @@ Windows: **More info → Run anyway**. Mac: **System Settings → Privacy & Secu
 4. Run it once, or on a CSV file.
 5. Before anything is saved, sent, paid or deleted, it waits for you in **To review**.
 
+**Keep things tidy**
+
+- **History** shows every run. Search, filter, open or delete.
+- Rename, copy, share or delete workflows. Download a CSV template for any workflow.
+- **Settings** can sign you out of every website.
+- A notification tells you when something new is waiting for approval.
+
 **Send email to a list**
 
 1. **Settings** → add your email account. Gmail, Outlook and Yahoo need an *app password*.
 2. **Email** → load a CSV, write one message with `{Column}` placeholders, attach files if you like.
-3. Check the drafts, approve, send. Up to 100 at a time.
+3. Check the drafts, approve, send. Up to 100 at a time. You can stop partway and download the results.
 
 **AI help (optional)** — add your own OpenAI-compatible service or a local one in Settings.
 It can draft an email or explain a workflow. It only sees names and your one-line request, not your list.

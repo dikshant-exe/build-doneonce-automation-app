@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const LINKS = [
   { href: "/", label: "Home" },
   { href: "/teach", label: "Teach a task" },
   { href: "/library", label: "Workflows" },
   { href: "/runs/new", label: "Run" },
+  { href: "/runs", label: "History" },
   { href: "/inbox", label: "To review" },
   { href: "/email", label: "Email" },
   { href: "/settings", label: "Settings" },
@@ -21,14 +22,31 @@ const SAMPLE = [
 export default function Nav() {
   const pathname = usePathname();
   const [pending, setPending] = useState(0);
+  const [offline, setOffline] = useState(false);
+  const seen = useRef<number | null>(null);
 
   useEffect(() => {
     let alive = true;
     const load = () =>
       fetch("/api/inbox")
-        .then((r) => r.json())
-        .then((d) => alive && setPending(d.pending ?? 0))
-        .catch(() => undefined);
+        .then((r) => {
+          if (!r.ok) throw new Error();
+          return r.json();
+        })
+        .then((d) => {
+          if (!alive) return;
+          const count: number = d.pending ?? 0;
+          // Tell you when something new needs a yes, even if you're in another window.
+          if (seen.current !== null && count > seen.current && document.hidden && window.Notification) {
+            const note = () => new Notification("DoneOnce", { body: "Something is waiting for your approval." });
+            if (Notification.permission === "granted") note();
+            else if (Notification.permission === "default") void Notification.requestPermission().then((p) => p === "granted" && note());
+          }
+          seen.current = count;
+          setPending(count);
+          setOffline(false);
+        })
+        .catch(() => alive && setOffline(true));
     load();
     const t = setInterval(load, 5000);
     return () => {
@@ -38,7 +56,10 @@ export default function Nav() {
   }, [pathname]);
 
   const link = (l: { href: string; label: string }) => {
-    const active = pathname === l.href || (l.href !== "/" && pathname.startsWith(l.href));
+    const active =
+      pathname === l.href ||
+      (l.href !== "/" && l.href !== "/runs" && pathname.startsWith(l.href)) ||
+      (l.href === "/runs" && pathname.startsWith("/runs/") && pathname !== "/runs/new");
     return (
       <Link
         key={l.href}
@@ -64,6 +85,11 @@ export default function Nav() {
           {SAMPLE.map(link)}
         </nav>
       </div>
+      {offline && (
+        <p role="alert" className="fixed inset-x-0 bottom-0 z-50 bg-red-700 px-4 py-2 text-center text-sm text-white">
+          Can’t reach DoneOnce. Check that it is still running; this page reconnects by itself.
+        </p>
+      )}
     </header>
   );
 }
