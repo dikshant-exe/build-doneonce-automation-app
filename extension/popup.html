@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  body { width: 280px; margin: 0; padding: 14px; font: 13px system-ui; background: #fbfaf7; color: #1a1815; }
+  label { display: block; margin: 8px 0 3px; font-weight: 600; }
+  input { width: 100%; box-sizing: border-box; padding: 6px; border: 1px solid #ccc7bd; border-radius: 6px; }
+  button { margin: 10px 6px 0 0; padding: 7px 12px; border: 0; border-radius: 6px; background: #1a1815; color: #fff; cursor: pointer; }
+  #status { margin-top: 10px; }
+</style>
+</head>
+<body>
+  <strong>DoneOnce Recorder</strong>
+  <label for="server">DoneOnce address</label>
+  <input id="server" value="http://127.0.0.1:3000">
+  <label for="code">Pairing code (from “Teach a task”)</label>
+  <input id="code" autocomplete="off">
+  <button id="start">Start on this tab</button><button id="stop">Stop</button>
+  <div id="status" role="status"></div>
+  <script src="popup.js"></script>
+</body>
+</html>

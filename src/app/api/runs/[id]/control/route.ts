@@ -1,0 +1,36 @@
+import { NextResponse } from "next/server";
+import { controlRun, isRunActive, startRun } from "@/lib/runtime/runner";
+import { getRun, patchRun } from "@/lib/store";
+import { jsonError, messageOf } from "@/lib/api";
+
+export const dynamic = "force-dynamic";
+
+/** pause | resume | cancel — honoured at step boundaries (safe checkpoints). */
+export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
+  const { id } = await ctx.params;
+  const run = await getRun(id);
+  if (!run) return jsonError("Run not found", 404);
+
+  let body: { action?: string };
+  try {
+    body = await req.json();
+  } catch {
+    return jsonError("Invalid JSON body");
+  }
+  const action = body.action;
+  if (!["pause", "resume", "cancel"].includes(action ?? "")) return jsonError("action must be pause, resume or cancel");
+
+  try {
+    if (action === "resume") {
+      if (isRunActive(id)) return NextResponse.json({ status: run.status, active: true });
+      await patchRun(id, { status: "queued", error: null });
+      void startRun(id);
+      return NextResponse.json({ status: "queued", active: false, resuming: true });
+    }
+    await controlRun(id, action as "pause");
+    const after = await getRun(id);
+    return NextResponse.json({ status: after?.status ?? run.status, active: isRunActive(id) });
+  } catch (err) {
+    return jsonError(messageOf(err), 500);
+  }
+}

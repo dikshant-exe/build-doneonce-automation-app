@@ -1,0 +1,38 @@
+import { NextResponse } from "next/server";
+import { listBatchItems } from "@/lib/store";
+import { retryItem } from "@/lib/runtime/runner";
+import { jsonError, messageOf } from "@/lib/api";
+
+export const dynamic = "force-dynamic";
+
+/** Retry only this item, and only if it is eligible (failed / interrupted / blocked-after-fix). */
+export async function POST(req: Request, ctx: { params: Promise<{ id: string; itemId: string }> }) {
+  const { id, itemId } = await ctx.params;
+  let body: { action?: string };
+  try {
+    body = await req.json();
+  } catch {
+    body = {};
+  }
+  if ((body.action ?? "retry") !== "retry") return jsonError("Unsupported action");
+
+  try {
+    const items = await listBatchItems(id);
+    const item = items.find((i) => i.id === itemId);
+    if (!item) return jsonError("Item not found", 404);
+    const eligible = ["failed", "interrupted", "awaiting-review", "blocked", "cancelled"].includes(item.status);
+    if (!eligible) {
+      return jsonError(`Item status "${item.status}" cannot be rerun.`, 409, { status: item.status });
+    }
+    if (item.status === "blocked") {
+      return jsonError(
+        "This row is blocked by preflight validation. Fix the CSV data and re-import — rerunning would not change the input.",
+        409,
+      );
+    }
+    await retryItem(id, itemId);
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    return jsonError(messageOf(err), 500);
+  }
+}

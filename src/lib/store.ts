@@ -1,0 +1,358 @@
+import { createHash, randomBytes } from "node:crypto";
+import { and, desc, eq } from "drizzle-orm";
+import { db } from "@/db";
+import {
+  batchItems,
+  mailboxMessages,
+  recordings,
+  reviewItems,
+  runSteps,
+  runs,
+  workflowVersions,
+  workflows,
+} from "@/db/schema";
+import type { WorkflowSpec } from "@/lib/workflow/schema";
+
+export const recordingsApi = recordings;
+
+export function hashContent(value: unknown): string {
+  return createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 32);
+}
+
+/* ------------------------------------------------------------------ recordings */
+
+export async function createRecording(input: { title: string; startUrl?: string; origin?: string }) {
+  const pairingCode = randomBytes(8).toString("hex").toUpperCase();
+  const [row] = await db.insert(recordings).values({ ...input, pairingCode }).returning();
+  return row!;
+}
+
+export async function getRecording(id: string) {
+  const [row] = await db.select().from(recordings).where(eq(recordings.id, id)).limit(1);
+  return row;
+}
+
+export async function appendEvents(id: string, events: unknown[], origin?: string) {
+  const rec = await getRecording(id);
+  if (!rec) throw new Error("Recording not found");
+  if (rec.status !== "recording") throw new Error(`Recording is ${rec.status}; events are not accepted.`);
+  const current = (rec.events ?? []) as unknown[];
+  await db
+    .update(recordings)
+    .set({ events: [...current, ...events], origin: origin ?? rec.origin, startUrl: rec.startUrl ?? undefined })
+    .where(eq(recordings.id, id));
+  return [...current, ...events];
+}
+
+export async function controlRecording(id: string, action: "start" | "pause" | "resume" | "stop" | "discard") {
+  const rec = await getRecording(id);
+  if (!rec) throw new Error("Recording not found");
+  const next =
+    action === "start" ? "recording"
+    : action === "pause" ? "paused"
+    : action === "resume" ? "recording"
+    : action === "stop" ? "stopped"
+    : "discarded";
+  const [row] = await db
+    .update(recordings)
+    .set({ status: next, stoppedAt: action === "stop" || action === "discard" ? new Date() : undefined })
+    .where(eq(recordings.id, id))
+    .returning();
+  return row!;
+}
+
+export async function removeEvent(id: string, seq: number) {
+  const rec = await getRecording(id);
+  if (!rec) throw new Error("Recording not found");
+  const events = ((rec.events ?? []) as { seq: number }[]).filter((e) => e.seq !== seq);
+  await db.update(recordings).set({ events }).where(eq(recordings.id, id));
+  return events;
+}
+
+/* -------------------------------------------------------------------- workflows */
+
+export async function createWorkflowFromSpec(spec: WorkflowSpec, opts: { recordingId?: string; note?: string } = {}) {
+  const [wf] = await db
+    .insert(workflows)
+    .values({
+      name: spec.name,
+      description: spec.description,
+      currentVersion: spec.version,
+      sourceRecordingId: opts.recordingId,
+    })
+    .returning();
+  await db.insert(workflowVersions).values({
+    workflowId: wf!.id,
+    version: spec.version,
+    spec: spec as unknown as Record<string, unknown>,
+    note: opts.note ?? "Compiled from demonstration",
+  });
+  return wf!;
+}
+
+export async function getWorkflow(id: string) {
+  const [wf] = await db.select().from(workflows).where(eq(workflows.id, id)).limit(1);
+  return wf;
+}
+
+export async function getSpec(workflowId: string, version?: number): Promise<WorkflowSpec | null> {
+  const wf = await getWorkflow(workflowId);
+  if (!wf) return null;
+  const v = version ?? wf.currentVersion;
+  const [row] = await db
+    .select()
+    .from(workflowVersions)
+    .where(and(eq(workflowVersions.workflowId, workflowId), eq(workflowVersions.version, v)))
+    .limit(1);
+  return row ? (row.spec as unknown as WorkflowSpec) : null;
+}
+
+export async function listVersions(workflowId: string) {
+  return db.select().from(workflowVersions).where(eq(workflowVersions.workflowId, workflowId)).orderBy(workflowVersions.version);
+}
+
+/** Persist an edited workflow as a NEW version (repaired/edited workflows are versioned). */
+export async function saveSpecVersion(workflowId: string, spec: WorkflowSpec, note: string, opts: { keepReview?: boolean } = {}) {
+  const wf = await getWorkflow(workflowId);
+  if (!wf) throw new Error("Workflow not found");
+  const nextVersion = wf.currentVersion + 1;
+  const next: WorkflowSpec = {
+    ...spec,
+    version: nextVersion,
+    // An edited workflow must be reviewed again before it runs.
+    provenance: { ...spec.provenance, reviewedAt: opts.keepReview ? spec.provenance.reviewedAt : undefined },
+  };
+  await db.insert(workflowVersions).values({
+    workflowId,
+    version: nextVersion,
+    spec: next as unknown as Record<string, unknown>,
+    note,
+  });
+  await db
+    .update(workflows)
+    .set({ currentVersion: nextVersion, name: next.name, description: next.description, updatedAt: new Date() })
+    .where(eq(workflows.id, workflowId));
+  return next;
+}
+
+/** Record that the user confirmed the inferred mappings of this exact version. */
+export async function confirmReview(workflowId: string) {
+  const spec = await getSpec(workflowId);
+  if (!spec) throw new Error("Workflow not found");
+  const next: WorkflowSpec = {
+    ...spec,
+    steps: spec.steps.map((s) => (s.ambiguity ? { ...s, ambiguity: { ...s.ambiguity, resolved: true } } : s)),
+    provenance: { ...spec.provenance, reviewedAt: new Date().toISOString() },
+  };
+  await db
+    .update(workflowVersions)
+    .set({ spec: next as unknown as Record<string, unknown> })
+    .where(and(eq(workflowVersions.workflowId, workflowId), eq(workflowVersions.version, next.version)));
+  return next;
+}
+
+export async function listWorkflows() {
+  return db.select().from(workflows).orderBy(desc(workflows.updatedAt));
+}
+
+export async function duplicateWorkflow(id: string) {
+  const wf = await getWorkflow(id);
+  const spec = await getSpec(id);
+  if (!wf || !spec) throw new Error("Workflow not found");
+  const copy: WorkflowSpec = {
+    ...structuredClone(spec),
+    id: `wf_${Math.random().toString(36).slice(2, 10)}`,
+    version: 1,
+    name: `${wf.name} (copy)`,
+    provenance: { ...spec.provenance, reviewedAt: undefined, notes: [...spec.provenance.notes, `Duplicated from ${wf.name} v${wf.currentVersion}`] },
+  };
+  return createWorkflowFromSpec(copy, { note: `Duplicated from ${wf.name} v${wf.currentVersion}` });
+}
+
+/* -------------------------------------------------------------------------- runs */
+
+export async function createRun(input: {
+  workflowId: string;
+  workflowVersion: number;
+  mode: "single" | "batch";
+  input?: Record<string, unknown>;
+  csvName?: string;
+  source?: "app" | "mcp";
+  status?: string;
+}) {
+  const [run] = await db.insert(runs).values({ ...input, source: input.source ?? "app" }).returning();
+  return run!;
+}
+
+export async function getRun(id: string) {
+  const [run] = await db.select().from(runs).where(eq(runs.id, id)).limit(1);
+  return run;
+}
+
+export async function listRuns(limit = 30) {
+  return db.select().from(runs).orderBy(desc(runs.createdAt)).limit(limit);
+}
+
+export async function patchRun(id: string, patch: Partial<typeof runs.$inferInsert>) {
+  const [row] = await db.update(runs).set({ ...patch, updatedAt: new Date() }).where(eq(runs.id, id)).returning();
+  return row;
+}
+
+export async function listSteps(runId: string, batchItemId?: string) {
+  const rows = await db.select().from(runSteps).where(eq(runSteps.runId, runId)).orderBy(runSteps.index);
+  return batchItemId ? rows.filter((r) => r.batchItemId === batchItemId) : rows.filter((r) => !r.batchItemId);
+}
+
+export async function allSteps(runId: string) {
+  const rows = await db.select().from(runSteps).where(eq(runSteps.runId, runId)).orderBy(runSteps.index);
+  return rows;
+}
+
+export async function createStepRows(runId: string, spec: WorkflowSpec, batchItemId?: string) {
+  const active = spec.steps.filter((s) => !s.excluded);
+  await db.insert(runSteps).values(
+    active.map((s, i) => ({
+      runId,
+      batchItemId,
+      index: i,
+      stepId: s.id,
+      actionKind: s.kind,
+      status: "pending",
+      input: {} as Record<string, unknown>,
+    })),
+  );
+}
+
+export async function patchStep(id: string, patch: Partial<typeof runSteps.$inferInsert>) {
+  const [row] = await db.update(runSteps).set(patch).where(eq(runSteps.id, id)).returning();
+  return row;
+}
+
+export async function createBatchItems(
+  runId: string,
+  items: {
+    rowIndex: number;
+    rowKey: string;
+    input: Record<string, unknown>;
+    status: string;
+    error?: { code: string; message: string; hint?: string } | null;
+  }[],
+) {
+  return db.insert(batchItems).values(items.map((i) => ({ runId, ...i }))).returning();
+}
+
+export async function listBatchItems(runId: string) {
+  return db.select().from(batchItems).where(eq(batchItems.runId, runId)).orderBy(batchItems.rowIndex);
+}
+
+export async function patchBatchItem(id: string, patch: Partial<typeof batchItems.$inferInsert>) {
+  const [row] = await db.update(batchItems).set(patch).where(eq(batchItems.id, id)).returning();
+  return row;
+}
+
+/* ----------------------------------------------------------------------- reviews */
+
+export async function createReview(input: {
+  runId: string;
+  batchItemId?: string;
+  kind: string;
+  title: string;
+  recipient?: string;
+  payload: Record<string, unknown>;
+}) {
+  const contentHash = hashContent({
+    to: input.recipient ?? null,
+    subject: input.payload.subject ?? null,
+    body: input.payload.body ?? null,
+    attachments: input.payload.attachments ?? null,
+  });
+  const [row] = await db
+    .insert(reviewItems)
+    .values({ ...input, contentHash, status: "pending" })
+    .returning();
+  return row!;
+}
+
+export async function listReviews(runId?: string) {
+  const rows = runId
+    ? await db.select().from(reviewItems).where(eq(reviewItems.runId, runId)).orderBy(reviewItems.createdAt)
+    : await db.select().from(reviewItems).orderBy(desc(reviewItems.createdAt));
+  return rows;
+}
+
+export async function getReview(id: string) {
+  const [row] = await db.select().from(reviewItems).where(eq(reviewItems.id, id)).limit(1);
+  return row;
+}
+
+/**
+ * Approval binds to the exact content hash that was reviewed.
+ * Editing the payload recomputes the hash and invalidates any prior approval.
+ */
+export async function decideReview(id: string, decision: "approve" | "reject" | "edit", payload?: Record<string, unknown>) {
+  const row = await getReview(id);
+  if (!row) throw new Error("Review item not found");
+  if (decision === "edit") {
+    if (!payload) throw new Error("Edited payload required");
+    const contentHash = hashContent({
+      to: row.recipient ?? null,
+      subject: payload.subject ?? null,
+      body: payload.body ?? null,
+      attachments: payload.attachments ?? null,
+    });
+    const [updated] = await db
+      .update(reviewItems)
+      .set({ payload, contentHash, status: "pending", approvedHash: null, decidedAt: null })
+      .where(eq(reviewItems.id, id))
+      .returning();
+    return updated!;
+  }
+  const now = new Date();
+  const [updated] = await db
+    .update(reviewItems)
+    .set(
+      decision === "approve"
+        ? { status: "approved", approvedHash: row.contentHash, decidedAt: now }
+        : { status: "rejected", approvedHash: null, decidedAt: now },
+    )
+    .where(eq(reviewItems.id, id))
+    .returning();
+  return updated!;
+}
+
+export async function listReviewsNeedingAction() {
+  const rows = await db.select().from(reviewItems).orderBy(desc(reviewItems.createdAt));
+  return rows.filter((r) => r.status === "pending" || r.status === "invalidated");
+}
+
+/* ---------------------------------------------------------------------- mailbox */
+
+export async function createDraftMessage(input: {
+  runId?: string;
+  to: string;
+  subject: string;
+  body: string;
+  attachments: { id: string; label: string }[];
+}) {
+  const [row] = await db.insert(mailboxMessages).values({ ...input, direction: "draft", simulation: true }).returning();
+  return row!;
+}
+
+export async function listMailbox() {
+  return db.select().from(mailboxMessages).orderBy(desc(mailboxMessages.createdAt)).limit(200);
+}
+
+export async function markMessageSent(id: string, approved: { subject?: string; body?: string } = {}) {
+  const [row] = await db
+    .update(mailboxMessages)
+    .set({ direction: "sent", sentAt: new Date(), subject: approved.subject, body: approved.body })
+    .where(eq(mailboxMessages.id, id))
+    .returning();
+  return row;
+}
+
+/** Used to reconcile an ambiguous external effect before any retry. */
+export async function findMatchingDraft(to: string, subject: string, body: string, since?: Date) {
+  const rows = await db.select().from(mailboxMessages).where(eq(mailboxMessages.direction, "draft")).orderBy(desc(mailboxMessages.createdAt));
+  return rows.find((m) => m.to === to && m.subject === subject && m.body === body && (!since || m.createdAt >= since));
+}

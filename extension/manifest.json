@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "DoneOnce Recorder",
+  "version": "0.1.0",
+  "description": "Records a demonstrated task on a local page and sends it to DoneOnce. Records only while you press Start.",
+  "permissions": ["activeTab", "scripting", "storage", "tabs"],
+  "host_permissions": ["http://127.0.0.1/*", "http://localhost/*"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_popup": "popup.html", "default_title": "DoneOnce Recorder" }
+}

@@ -1,0 +1,413 @@
+import type { Locator, Page } from "playwright";
+import type { WorkflowSpec, WorkflowStep, Locator as SpecLocator } from "@/lib/workflow/schema";
+import { resolveBindings, substituteSafe, type Transform } from "@/lib/runtime/template";
+
+/**
+ * Allowlisted action interpreter.
+ *
+ * Only the action kinds declared in the workflow schema can be executed.
+ * There is no path from recorded content or model output to arbitrary code:
+ * every branch below matches on a literal action kind.
+ */
+
+export interface StepErrorShape {
+  code: string;
+  message: string;
+  hint?: string;
+  evidence?: Record<string, unknown>;
+  repair?: { candidates: { label: string; locator: SpecLocator }[] };
+}
+
+export class StepError extends Error {
+  code: string;
+  hint?: string;
+  evidence?: Record<string, unknown>;
+  repair?: StepErrorShape["repair"];
+  constructor(shape: StepErrorShape) {
+    super(shape.message);
+    this.name = "StepError";
+    this.code = shape.code;
+    this.hint = shape.hint;
+    this.evidence = shape.evidence;
+    this.repair = shape.repair;
+  }
+  toShape(): StepErrorShape {
+    return { code: this.code, message: this.message, hint: this.hint, evidence: this.evidence, repair: this.repair };
+  }
+}
+
+export interface StepOutcome {
+  status: "completed" | "failed";
+  output?: Record<string, unknown>;
+  evidence?: Record<string, unknown>;
+  error?: StepErrorShape;
+}
+
+/** Guard: the runner may only ever open origins the workflow allowlists. */
+export function assertOrigin(url: string, allowed: string[]): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new StepError({ code: "invalid-url", message: `"${url}" is not a valid URL.`, hint: "Check the navigate step's target." });
+  }
+  const ok = allowed.some((prefix) => {
+    try {
+      const p = new URL(prefix);
+      return parsed.origin === p.origin && (p.pathname === "/" || parsed.pathname.startsWith(p.pathname.replace(/\/$/, "")));
+    } catch {
+      return url.startsWith(prefix);
+    }
+  });
+  if (!ok) {
+    throw new StepError({
+      code: "origin-not-allowed",
+      message: `Refusing to open ${parsed.origin}${parsed.pathname}. This workflow only allows: ${allowed.join(", ")}.`,
+      hint: "Add the origin in step configuration if you intentionally want the workflow to reach it.",
+    });
+  }
+  return parsed.toString();
+}
+
+export function buildLocator(page: Page, l: SpecLocator): Locator {
+  switch (l.strategy) {
+    case "role": {
+      const [role, name] = l.value.includes("=") ? [l.value.slice(0, l.value.indexOf("=")), l.value.slice(l.value.indexOf("=") + 1)] : [l.value, undefined];
+      return page.getByRole(role as Parameters<Page["getByRole"]>[0], name ? { name, exact: false } : undefined);
+    }
+    case "testid":
+      return page.getByTestId(l.value);
+    case "label":
+      return page.getByLabel(l.value, { exact: false });
+    case "text":
+      return page.getByText(l.value, { exact: false });
+    case "url":
+      return page.locator(`[href="${l.value}"]`);
+    case "css":
+    default:
+      return page.locator(l.value);
+  }
+}
+
+/** Untrusted page content, captured only to explain a failure to the user. */
+export async function captureEvidence(page: Page): Promise<Record<string, unknown>> {
+  const title = await page.title().catch(() => "");
+  const url = page.url();
+  const items = await page
+    .evaluate(() => {
+      const sel = "button, a, input, select, textarea, [role=button], [role=link]";
+      return Array.from(document.querySelectorAll(sel))
+        .slice(0, 80)
+        .map((el) => {
+          const e = el as HTMLElement;
+          return {
+            tag: el.tagName.toLowerCase(),
+            text: (e.textContent || "").trim().slice(0, 70),
+            label: e.getAttribute("aria-label") || "",
+            testid: e.getAttribute("data-testid") || "",
+            name: e.getAttribute("name") || "",
+            type: e.getAttribute("type") || "",
+            href: e.getAttribute("href") || "",
+          };
+        })
+        .filter((x) => x.text || x.label || x.testid || x.name);
+    })
+    .catch(() => [] as unknown[]);
+  return { pageTitle: title, pageUrl: url, interactive: items };
+}
+
+function tokens(v: string): string[] {
+  return v.toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length > 2);
+}
+
+/** Suggest a repaired locator from what is actually on the page right now. */
+export async function suggestRepair(page: Page, target: SpecLocator, kind?: string): Promise<{ candidates: { label: string; locator: SpecLocator }[] }> {
+  const evidence = (await captureEvidence(page)) as { interactive: { text: string; label: string; testid: string; name: string; tag: string; href: string }[] };
+  const want = tokens(target.value);
+  const scored = evidence.interactive
+    .map((item) => {
+      const hay = `${item.text} ${item.label} ${item.testid} ${item.name}`.toLowerCase();
+      const score = want.reduce((acc, t) => acc + (hay.includes(t) ? 1 : 0), 0);
+      return { item, score };
+    })
+    .filter((s) => s.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 4);
+
+  // A renamed button shares no words with the old one. Offer the buttons that
+  // are on the page now; the user decides, nothing is replaced automatically.
+  if (!scored.length && (kind === "click" || kind === "draft")) {
+    scored.push(...evidence.interactive.filter((item) => item.tag === "button").slice(0, 4).map((item) => ({ item, score: 0 })));
+  }
+
+  const candidates = scored.map(({ item }) => {
+    const locator: SpecLocator = item.testid
+      ? { strategy: "testid", value: item.testid, weight: 90, rationale: "present on the page now" }
+      : item.text
+        ? { strategy: "text", value: item.text.slice(0, 60), weight: 70, rationale: "present on the page now" }
+        : { strategy: "css", value: `${item.tag}[name="${item.name}"]`, weight: 40, rationale: "present on the page now" };
+    return { label: item.text || item.label || item.name || item.testid, locator };
+  });
+  return { candidates };
+}
+
+async function firstMatch(page: Page, locators: SpecLocator[], opts: { visible?: boolean } = {}): Promise<{ locator: Locator; used: SpecLocator } | null> {
+  const ordered = [...locators].sort((a, b) => b.weight - a.weight);
+  for (const l of ordered) {
+    if (l.strategy === "url") continue;
+    const loc = buildLocator(page, l);
+    try {
+      const count = await loc.count();
+      if (!count) continue;
+      if (opts.visible) {
+        for (let i = 0; i < Math.min(count, 3); i++) {
+          if (await loc.nth(i).isVisible().catch(() => false)) return { locator: loc.nth(i), used: l };
+        }
+        continue;
+      }
+      return { locator: loc.first(), used: l };
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
+async function expectCondition(page: Page, expected: { kind: string; value: string }): Promise<void> {
+  if (expected.kind === "none" || !expected.value) return;
+  try {
+    if (expected.kind === "url-contains") {
+      await page.waitForURL((u) => u.href.includes(expected.value), { timeout: 5000 });
+      return;
+    }
+    if (expected.kind === "visible-text") {
+      await page.getByText(expected.value, { exact: false }).first().waitFor({ state: "visible", timeout: 5000 });
+      return;
+    }
+    if (expected.kind === "element-count") {
+      const n = await page.locator(expected.value).count();
+      if (n < 1) throw new Error(`no element matches ${expected.value}`);
+      return;
+    }
+    if (expected.kind === "value") return; // verified by select/fill itself
+  } catch (err) {
+    throw new StepError({
+      code: "expected-result-missing",
+      message: `The action ran, but the expected result "${expected.value}" (${expected.kind}) never appeared.`,
+      hint: "Check whether the page changed, or update the expected result in step configuration.",
+      evidence: { ...(await captureEvidence(page)), cause: String(err) },
+    });
+  }
+}
+
+export interface ExecContext {
+  page: Page;
+  spec: WorkflowSpec;
+  inputs: Record<string, unknown>;
+  runDir: string;
+  /** Demo-harness flag: open portal pages in a simulated failure mode. */
+  simulate?: string;
+}
+
+/** Append the portal simulation flag without disturbing existing queries. */
+export function withSim(url: string, sim?: string): string {
+  if (!sim) return url;
+  try {
+    const u = new URL(url);
+    if (!u.pathname.startsWith("/portal")) return url;
+    u.searchParams.set("sim", sim);
+    return u.toString();
+  } catch {
+    return url;
+  }
+}
+
+export interface ExecResult {
+  output: Record<string, unknown>;
+  evidence: Record<string, unknown>;
+}
+
+function boundValue(step: WorkflowStep, inputs: Record<string, unknown>): { value: string; missing: string[] } {
+  const { values, missing } = resolveBindings(step.bindings, inputs);
+  // Bindings are usually a single template like "{{recipient}}".
+  const raw = step.bindings[0]?.value;
+  if (raw && raw.includes("{{")) {
+    const sub = substituteSafe(raw, values);
+    return { value: sub.text, missing: [...missing, ...sub.missing] };
+  }
+  const first = Object.values(values)[0];
+  return { value: first ?? "", missing };
+}
+
+function bindLocators(step: WorkflowStep, inputs: Record<string, unknown>) {
+  let dynamic = false;
+  let value = "";
+  const locators = step.locators.map((l) => {
+    if (!l.value.includes("{{")) return l;
+    dynamic = true;
+    const filled = l.value.replace(/\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}/g, (_m, key: string) => {
+      value = String(inputs[key] ?? "").trim();
+      if (!value) throw new StepError({ code: "missing-input", message: `No value provided for ${key}.`, hint: "Provide it in run setup or CSV mapping." });
+      return value.replace(/["\\]/g, "\\$&");
+    });
+    return { ...l, value: filled };
+  });
+  return { locators, dynamic, value };
+}
+
+export async function executeStep(step: WorkflowStep, ctx: ExecContext): Promise<ExecResult> {
+  const { page, spec, inputs } = ctx;
+  const evidence: Record<string, unknown> = { stepId: step.id, kind: step.kind };
+
+  switch (step.kind) {
+    case "navigate": {
+      const target = step.locators.find((l) => l.strategy === "url") ?? step.locators[0];
+      if (!target) throw new StepError({ code: "no-target", message: "This navigate step has no target URL.", hint: "Open the step and set a target." });
+      const url = withSim(assertOrigin(target.value, spec.allowedOrigins), ctx.simulate);
+      await page.goto(url, { waitUntil: "domcontentloaded", timeout: step.timeoutMs });
+      await expectCondition(page, step.expected);
+      return { output: { url: page.url() }, evidence: { ...evidence, opened: page.url() } };
+    }
+
+    case "click":
+    case "draft": {
+      const bound = bindLocators(step, inputs);
+      if (bound.dynamic) {
+        // A link chosen by row data must exist and must be the only one.
+        const target = buildLocator(page, bound.locators[0]!);
+        await target.first().waitFor({ state: "visible", timeout: Math.min(step.timeoutMs, 5000) }).catch(() => undefined);
+        if ((await target.count()) > 1) {
+          throw new StepError({
+            code: "ambiguous-target",
+            message: `More than one link matches "${bound.value}". Refusing to guess which record to open.`,
+            hint: "Use a value that identifies exactly one record.",
+            evidence: await captureEvidence(page),
+          });
+        }
+      }
+      const match = await firstMatch(page, bound.locators, { visible: true });
+      if (!match) {
+        const repair = await suggestRepair(page, step.locators[0] ?? { strategy: "text", value: step.label, weight: 50 }, step.kind);
+        throw new StepError({
+          code: "locator-not-found",
+          message: `Could not find "${step.label}" on ${new URL(page.url()).pathname}.`,
+          hint: repair.candidates.length
+            ? `The page still has similar controls: ${repair.candidates.map((c) => c.label).slice(0, 3).join(" | ")}. Confirm one to repair this step.`
+            : "The page may have changed. Open the step and update its target.",
+          evidence: await captureEvidence(page),
+          repair,
+        });
+      }
+      const href = bound.dynamic ? await match.locator.getAttribute("href") : null;
+      await match.locator.click({ timeout: step.timeoutMs });
+      if (href) {
+        const url = assertOrigin(new URL(href, page.url()).toString(), spec.allowedOrigins);
+        await page.waitForURL(url, { timeout: step.timeoutMs });
+        if (ctx.simulate) await page.goto(withSim(url, ctx.simulate), { waitUntil: "domcontentloaded" });
+      }
+      await expectCondition(page, step.expected);
+      return { output: { clicked: match.used.value, url: page.url() }, evidence: { ...evidence, locator: match.used } };
+    }
+
+    case "fill": {
+      const { value, missing } = boundValue(step, inputs);
+      if (missing.length) {
+        throw new StepError({
+          code: "missing-input",
+          message: `No value provided for ${missing.join(", ")}.`,
+          hint: "Provide the value in run setup, or map it to a CSV column.",
+        });
+      }
+      const match = await firstMatch(page, step.locators, { visible: true });
+      if (!match) {
+        const repair = await suggestRepair(page, step.locators[0] ?? { strategy: "label", value: step.label, weight: 50 }, step.kind);
+        throw new StepError({
+          code: "locator-not-found",
+          message: `Could not find the field for "${step.label}" on ${new URL(page.url()).pathname}.`,
+          hint: repair.candidates.length ? `Similar fields found: ${repair.candidates.map((c) => c.label).slice(0, 3).join(" | ")}.` : "The form may have changed.",
+          evidence: await captureEvidence(page),
+          repair,
+        });
+      }
+      await match.locator.fill(value, { timeout: step.timeoutMs });
+      await expectCondition(page, step.expected);
+      return { output: { filled: match.used.value, length: value.length }, evidence: { ...evidence, locator: match.used, valueLength: value.length } };
+    }
+
+    case "select": {
+      const { value, missing } = boundValue(step, inputs);
+      if (missing.length) {
+        throw new StepError({ code: "missing-input", message: `No value provided for ${missing.join(", ")}.`, hint: "Provide it in run setup or CSV mapping." });
+      }
+      const match = await firstMatch(page, step.locators, { visible: true });
+      if (!match) {
+        throw new StepError({
+          code: "locator-not-found",
+          message: `Could not find the selector for "${step.label}".`,
+          hint: "The page may have changed; update the step's target.",
+          evidence: await captureEvidence(page),
+        });
+      }
+      try {
+        await match.locator.selectOption({ value }, { timeout: step.timeoutMs });
+      } catch {
+        try {
+          await match.locator.selectOption({ label: value }, { timeout: step.timeoutMs });
+        } catch (err) {
+          const options = await match.locator.locator("option").allTextContents().catch(() => []);
+          throw new StepError({
+            code: "option-not-available",
+            message: `"${value}" is not an option in "${step.label}".`,
+            hint: options.length ? `Available options: ${options.slice(0, 8).join(", ")}` : "Check the value supplied for this field.",
+            evidence: { ...evidence, availableOptions: options },
+          });
+        }
+      }
+      await expectCondition(page, step.expected);
+      return { output: { selected: value }, evidence: { ...evidence, selected: value } };
+    }
+
+    case "wait": {
+      const target = step.locators[0];
+      if (target) await buildLocator(page, target).first().waitFor({ state: "visible", timeout: step.timeoutMs });
+      else await page.waitForTimeout(Math.min(step.timeoutMs, 2000));
+      return { output: { waited: true }, evidence };
+    }
+
+    case "extract": {
+      const match = await firstMatch(page, step.locators);
+      const text = match ? ((await match.locator.first().innerText().catch(() => "")) || "").trim() : "";
+      return { output: { text }, evidence: { ...evidence, length: text.length } };
+    }
+
+    case "download": {
+      const match = await firstMatch(page, step.locators, { visible: true });
+      if (!match) throw new StepError({ code: "locator-not-found", message: `Could not find the download control for "${step.label}".`, evidence: await captureEvidence(page) });
+      const [download] = await Promise.all([page.waitForEvent("download", { timeout: step.timeoutMs }), match.locator.click()]);
+      const name = download.suggestedFilename();
+      const path = `${ctx.runDir}/${name}`;
+      await download.saveAs(path);
+      return { output: { file: name, path }, evidence: { ...evidence, file: name } };
+    }
+
+    case "transform": {
+      const { value } = boundValue(step, inputs);
+      return { output: { value }, evidence };
+    }
+
+    case "template": {
+      const tpl = step.bindings[0]?.value ?? "";
+      const { text, missing } = substituteSafe(tpl, inputs as Record<string, string>);
+      if (missing.length) throw new StepError({ code: "missing-input", message: `Template needs ${missing.join(", ")}.`, hint: "Map these inputs to CSV columns." });
+      return { output: { text }, evidence };
+    }
+
+    case "review":
+      return { output: { reviewRequired: true }, evidence };
+
+    default: {
+      const kind: string = step.kind;
+      throw new StepError({ code: "unsupported-action", message: `Action "${kind}" is not in the allowlist.`, hint: "Only declared action types can run." });
+    }
+  }
+}

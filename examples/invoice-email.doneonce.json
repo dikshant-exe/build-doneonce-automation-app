@@ -1,0 +1,421 @@
+{
+  "packageVersion": 1,
+  "exportedAt": "2026-12-13T04:25:05.608Z",
+  "workflows": [
+    {
+      "schemaVersion": 1,
+      "id": "wf_f6d981ab",
+      "version": 1,
+      "name": "Prepare invoice email",
+      "description": "Demonstrated 8 action(s) (navigate, click, fill, select) across 3 page(s): /portal → /portal/clients/aurora-bakery → /portal/clients/aurora-bakery/compose/inv-1041.",
+      "allowedOrigins": [
+        "http://127.0.0.1:3000"
+      ],
+      "capabilities": [
+        "navigate",
+        "read-page",
+        "local-write",
+        "download",
+        "review-gate"
+      ],
+      "inputs": [
+        {
+          "id": "recipient",
+          "label": "To",
+          "type": "email",
+          "required": true,
+          "example": "billing@aurorabakery.example",
+          "runtimeSupplied": false,
+          "help": "Observed as an email address. Must match one recipient per row."
+        },
+        {
+          "id": "attachment",
+          "label": "Attachment",
+          "type": "file-id",
+          "required": true,
+          "example": "INV-1041",
+          "runtimeSupplied": false,
+          "help": "Observed as a file picker. Values are explicit attachment identifiers; a row is blocked if its identifier does not match exactly one file."
+        },
+        {
+          "id": "subject",
+          "label": "Subject",
+          "type": "string",
+          "required": true,
+          "example": "Invoice INV-1041 — payment due 2026-03-01",
+          "runtimeSupplied": false
+        },
+        {
+          "id": "message",
+          "label": "Message",
+          "type": "text",
+          "required": true,
+          "example": "Hi Marta, please find invoice INV-1041 for 1240.00 GBP, due 2026-03-01. Thanks!",
+          "runtimeSupplied": false
+        }
+      ],
+      "steps": [
+        {
+          "id": "s01",
+          "kind": "navigate",
+          "label": "Open /portal",
+          "locators": [
+            {
+              "strategy": "url",
+              "value": "http://127.0.0.1:3000/portal",
+              "weight": 95,
+              "rationale": "navigation observed"
+            }
+          ],
+          "bindings": [],
+          "timeoutMs": 15000,
+          "retries": {
+            "max": 1,
+            "backoffMs": 300,
+            "classify": "read"
+          },
+          "expected": {
+            "kind": "url-contains",
+            "value": "/portal"
+          },
+          "sideEffect": "read",
+          "recovery": "fail",
+          "excluded": false
+        },
+        {
+          "id": "s02",
+          "kind": "click",
+          "label": "Open the record for {{recipient}}",
+          "locators": [
+            {
+              "strategy": "css",
+              "value": "a:has-text(\"{{recipient}}\")",
+              "weight": 90,
+              "rationale": "link text contained the value of this input"
+            }
+          ],
+          "bindings": [
+            {
+              "value": "{{recipient}}",
+              "input": "recipient",
+              "transform": "none"
+            }
+          ],
+          "timeoutMs": 15000,
+          "retries": {
+            "max": 1,
+            "backoffMs": 300,
+            "classify": "read"
+          },
+          "expected": {
+            "kind": "none",
+            "value": ""
+          },
+          "sideEffect": "read",
+          "ambiguity": {
+            "reason": "Inferred: the link you opened matched the value you entered for \"To\", so each run follows its own value. Confirm this is how the record should be chosen.",
+            "options": [
+              "Follow the link matching this input"
+            ],
+            "resolved": true
+          },
+          "recovery": "pause-for-repair",
+          "excluded": false
+        },
+        {
+          "id": "s03",
+          "kind": "click",
+          "label": "Open the record for {{attachment}}",
+          "locators": [
+            {
+              "strategy": "css",
+              "value": "a[href$=\"/compose/{{attachment}}\" i]",
+              "weight": 90,
+              "rationale": "link address contained the value of this input"
+            }
+          ],
+          "bindings": [
+            {
+              "value": "{{attachment}}",
+              "input": "attachment",
+              "transform": "none"
+            }
+          ],
+          "timeoutMs": 15000,
+          "retries": {
+            "max": 1,
+            "backoffMs": 300,
+            "classify": "read"
+          },
+          "expected": {
+            "kind": "none",
+            "value": ""
+          },
+          "sideEffect": "read",
+          "ambiguity": {
+            "reason": "Inferred: the link you opened matched the value you entered for \"Attachment\", so each run follows its own value. Confirm this is how the record should be chosen.",
+            "options": [
+              "Follow the link matching this input"
+            ],
+            "resolved": true
+          },
+          "recovery": "pause-for-repair",
+          "excluded": false
+        },
+        {
+          "id": "s04",
+          "kind": "fill",
+          "label": "Type into To",
+          "locators": [
+            {
+              "strategy": "label",
+              "value": "To",
+              "weight": 75,
+              "rationale": "form label observed"
+            }
+          ],
+          "bindings": [
+            {
+              "value": "{{recipient}}",
+              "input": "recipient",
+              "transform": "none"
+            }
+          ],
+          "timeoutMs": 10000,
+          "retries": {
+            "max": 1,
+            "backoffMs": 200,
+            "classify": "read"
+          },
+          "expected": {
+            "kind": "none",
+            "value": ""
+          },
+          "sideEffect": "read",
+          "recovery": "pause-for-repair",
+          "excluded": false
+        },
+        {
+          "id": "s05",
+          "kind": "fill",
+          "label": "Type into Subject",
+          "locators": [
+            {
+              "strategy": "label",
+              "value": "Subject",
+              "weight": 75,
+              "rationale": "form label observed"
+            }
+          ],
+          "bindings": [
+            {
+              "value": "{{subject}}",
+              "input": "subject",
+              "transform": "none"
+            }
+          ],
+          "timeoutMs": 10000,
+          "retries": {
+            "max": 1,
+            "backoffMs": 200,
+            "classify": "read"
+          },
+          "expected": {
+            "kind": "none",
+            "value": ""
+          },
+          "sideEffect": "read",
+          "recovery": "pause-for-repair",
+          "excluded": false
+        },
+        {
+          "id": "s06",
+          "kind": "fill",
+          "label": "Type into Message",
+          "locators": [
+            {
+              "strategy": "label",
+              "value": "Message",
+              "weight": 75,
+              "rationale": "form label observed"
+            }
+          ],
+          "bindings": [
+            {
+              "value": "{{message}}",
+              "input": "message",
+              "transform": "none"
+            }
+          ],
+          "timeoutMs": 10000,
+          "retries": {
+            "max": 1,
+            "backoffMs": 200,
+            "classify": "read"
+          },
+          "expected": {
+            "kind": "none",
+            "value": ""
+          },
+          "sideEffect": "read",
+          "recovery": "pause-for-repair",
+          "excluded": false
+        },
+        {
+          "id": "s07",
+          "kind": "select",
+          "label": "Choose Attachment",
+          "locators": [
+            {
+              "strategy": "label",
+              "value": "Attachment",
+              "weight": 75,
+              "rationale": "form label observed"
+            }
+          ],
+          "bindings": [
+            {
+              "value": "{{attachment}}",
+              "input": "attachment",
+              "transform": "none"
+            }
+          ],
+          "timeoutMs": 10000,
+          "retries": {
+            "max": 1,
+            "backoffMs": 200,
+            "classify": "read"
+          },
+          "expected": {
+            "kind": "value",
+            "value": "INV-1041"
+          },
+          "sideEffect": "read",
+          "recovery": "pause-for-repair",
+          "excluded": false
+        },
+        {
+          "id": "s08",
+          "kind": "draft",
+          "label": "Create draft — Create draft",
+          "locators": [
+            {
+              "strategy": "testid",
+              "value": "create-draft",
+              "weight": 95,
+              "rationale": "stable test identifier observed"
+            },
+            {
+              "strategy": "role",
+              "value": "button=Create draft",
+              "weight": 85,
+              "rationale": "accessible role and name observed"
+            },
+            {
+              "strategy": "text",
+              "value": "Create draft",
+              "weight": 60,
+              "rationale": "visible button/link text"
+            }
+          ],
+          "bindings": [],
+          "timeoutMs": 15000,
+          "retries": {
+            "max": 0,
+            "backoffMs": 0,
+            "classify": "external-write"
+          },
+          "expected": {
+            "kind": "visible-text",
+            "value": "Draft saved"
+          },
+          "sideEffect": "external-write",
+          "ambiguity": {
+            "reason": "The recorded button label mentions drafting. Confirm it does not send immediately.",
+            "options": [
+              "Create draft only (default)",
+              "Would also send if the label changes"
+            ],
+            "resolved": true
+          },
+          "recovery": "pause-for-repair",
+          "excluded": false
+        },
+        {
+          "id": "s09",
+          "kind": "review",
+          "label": "Request review of the prepared draft",
+          "locators": [],
+          "bindings": [],
+          "timeoutMs": 1000,
+          "retries": {
+            "max": 0,
+            "backoffMs": 0,
+            "classify": "local"
+          },
+          "expected": {
+            "kind": "none",
+            "value": ""
+          },
+          "sideEffect": "local-write",
+          "recovery": "fail",
+          "excluded": false
+        }
+      ],
+      "preconditions": [
+        {
+          "kind": "origin-allowlist",
+          "detail": "Runner may only open: http://127.0.0.1:3000"
+        },
+        {
+          "kind": "session-free",
+          "detail": "No stored session, cookie or credential is used or captured."
+        }
+      ],
+      "postconditions": [
+        {
+          "kind": "output-present",
+          "detail": "Every completed item has a stored draft record."
+        },
+        {
+          "kind": "no-external-send",
+          "detail": "Nothing is sent; the simulated mailbox only holds drafts until approved."
+        }
+      ],
+      "review": {
+        "required": true,
+        "kinds": [
+          "message-draft",
+          "file"
+        ],
+        "note": "Approval binds to the exact recipient, subject, body and attachments reviewed. Editing invalidates it."
+      },
+      "outputs": [
+        {
+          "id": "draft",
+          "kind": "message-draft",
+          "label": "Prepared draft"
+        },
+        {
+          "id": "attachment",
+          "kind": "file",
+          "label": "Invoice attachment"
+        }
+      ],
+      "provenance": {
+        "recordingId": "f6d981ab-d640-4ba5-8a7c-0d509536df2d",
+        "compiledAt": "2026-12-13T04:24:42.023Z",
+        "llmAssisted": false,
+        "notes": [
+          "Repaired locator for s08 after a run against a changed page."
+        ]
+      }
+    }
+  ],
+  "includes": {
+    "runData": false,
+    "credentials": false,
+    "sessionState": false,
+    "evidence": false
+  }
+}

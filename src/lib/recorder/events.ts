@@ -1,0 +1,108 @@
+import { z } from "zod";
+
+/**
+ * Typed contract between the recorder (Chrome extension OR in-app recorder),
+ * the ingestion API, and the compiler. The extension never talks to the
+ * compiler directly — it only emits these events.
+ */
+
+export const targetSchema = z.object({
+  tag: z.string().optional(),
+  role: z.string().optional(),
+  name: z.string().optional(),          // accessible name
+  label: z.string().optional(),         // associated <label> text
+  testId: z.string().optional(),        // data-testid
+  type: z.string().optional(),          // input type
+  placeholder: z.string().optional(),
+  href: z.string().optional(),
+  nameAttr: z.string().optional(),      // name= attribute (value NEVER captured for sensitive fields)
+  css: z.string().optional(),           // best-effort, weight low
+  text: z.string().optional(),          // element text (trimmed)
+});
+export type RecordedTarget = z.infer<typeof targetSchema>;
+
+export const recordedEventSchema = z.object({
+  seq: z.number().int().min(0),
+  ts: z.string(),
+  origin: z.string(),     // e.g. http://localhost:3000
+  url: z.string(),
+  type: z.enum(["navigate", "click", "fill", "select", "submit", "download", "extract", "note"]),
+  target: targetSchema.optional(),
+  /** Present only for non-sensitive fill/select events. */
+  value: z.string().optional(),
+  /** True when the value was redacted by the recorder before leaving the page. */
+  redacted: z.boolean().default(false),
+  /** Why it was redacted, so the compiler can request a runtime value. */
+  redactionReason: z.string().optional(),
+  /** Accessible snapshot fragment captured alongside the event (untrusted data). */
+  evidence: z
+    .object({
+      pageTitle: z.string().optional(),
+      visibleText: z.string().optional(),
+      urlAfter: z.string().optional(),
+    })
+    .optional(),
+  /** Extension pairing token id (never the token itself). */
+  source: z.enum(["extension", "in-app"]).default("in-app"),
+});
+
+export type RecordedEvent = z.infer<typeof recordedEventSchema>;
+
+const SENSITIVE_NAME =
+  /(pass|pwd|secret|token|api[-_]?key|otp|one[-_]?time|auth|session|cookie|credit|card|ssn|private)/i;
+
+/**
+ * Deterministic, page-side redaction. Runs before any value leaves the browser.
+ * Passwords, session cookies and authorization headers are never emitted.
+ */
+export function isSensitiveField(target: {
+  type?: string;
+  nameAttr?: string;
+  label?: string;
+  placeholder?: string;
+}): { sensitive: boolean; reason?: string } {
+  if (target.type === "password") return { sensitive: true, reason: "password field" };
+  const hay = [target.nameAttr, target.label, target.placeholder].filter(Boolean).join(" ");
+  if (SENSITIVE_NAME.test(hay)) return { sensitive: true, reason: "field name matches sensitive pattern" };
+  return { sensitive: false };
+}
+
+/** Keys that must never be serialised into events or logs. */
+export const FORBIDDEN_EVENT_KEYS = [
+  "cookie",
+  "cookies",
+  "authorization",
+  "setCookie",
+  "password",
+  "sessionStorage",
+  "localStorage",
+  "headers",
+];
+
+export function sanitizeEvent(raw: unknown): RecordedEvent {
+  const parsed = recordedEventSchema.safeParse(raw);
+  if (!parsed.success) throw new Error(`Invalid recorded event: ${parsed.error.issues[0]?.message}`);
+  const ev = parsed.data;
+  // Defensive: strip forbidden keys from evidence payloads.
+  if (ev.evidence) {
+    const e = ev.evidence as Record<string, unknown>;
+    for (const k of FORBIDDEN_EVENT_KEYS) delete e[k];
+  }
+  if (ev.redacted) {
+    delete (ev as { value?: string }).value;
+  }
+  return ev;
+}
+
+/** Suggested stable locator candidates from a recorded target. */
+export function locatorsFor(target: RecordedTarget): { strategy: string; value: string; weight: number; rationale: string }[] {
+  const out: { strategy: string; value: string; weight: number; rationale: string }[] = [];
+  if (target.testId) out.push({ strategy: "testid", value: target.testId, weight: 95, rationale: "stable test identifier observed" });
+  if (target.role && target.name) out.push({ strategy: "role", value: `${target.role}=${target.name}`, weight: 85, rationale: "accessible role and name observed" });
+  if (target.label) out.push({ strategy: "label", value: target.label, weight: 75, rationale: "form label observed" });
+  if (target.text && target.tag && ["button", "a"].includes(target.tag))
+    out.push({ strategy: "text", value: target.text.slice(0, 80), weight: 60, rationale: "visible button/link text" });
+  if (target.css) out.push({ strategy: "css", value: target.css, weight: 30, rationale: "structural fallback, may break when the page changes" });
+  if (target.href) out.push({ strategy: "url", value: target.href, weight: 70, rationale: "link destination observed" });
+  return out;
+}

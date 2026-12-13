@@ -1,0 +1,78 @@
+import { NextResponse } from "next/server";
+import { allSteps, getRun, getSpec, patchBatchItem, patchRun, patchStep, saveSpecVersion } from "@/lib/store";
+import { startRun } from "@/lib/runtime/runner";
+import { jsonError, messageOf } from "@/lib/api";
+import { validateSpec, type Locator } from "@/lib/workflow/schema";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * Repair flow. The user must confirm a replacement target (or skip the step).
+ * The repaired workflow is saved as a NEW version and the run continues on it.
+ */
+export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
+  const { id } = await ctx.params;
+  const run = await getRun(id);
+  if (!run) return jsonError("Run not found", 404);
+
+  let body: { stepId?: string; locator?: Locator; action?: "replace" | "skip" | "cancel" };
+  try {
+    body = await req.json();
+  } catch {
+    return jsonError("Invalid JSON body");
+  }
+  if (!body.stepId) return jsonError("stepId is required");
+
+  try {
+    const spec = await getSpec(run.workflowId, run.workflowVersion);
+    if (!spec) return jsonError("Workflow version not found", 404);
+    const steps = await allSteps(id);
+    const row = steps.find((s) => s.stepId === body.stepId && s.status === "failed") ?? steps.find((s) => s.stepId === body.stepId);
+    if (!row) return jsonError("Step not found in this run", 404);
+
+    if (body.action === "skip") {
+      await patchStep(row.id, { status: "skipped", error: null, finishedAt: new Date() });
+      const remaining = steps.filter((s) => s.stepId !== body.stepId && (s.status === "pending" || s.status === "running"));
+      if (!remaining.length) {
+        await patchRun(id, { status: "awaiting-review", error: null });
+      } else {
+        await patchRun(id, { status: "queued", error: null });
+        void startRun(id);
+      }
+      return NextResponse.json({ ok: true, action: "skip" });
+    }
+
+    if (body.action === "cancel") {
+      await patchRun(id, { status: "cancelled", finishedAt: new Date() });
+      return NextResponse.json({ ok: true, action: "cancel" });
+    }
+
+    if (!body.locator) return jsonError("locator is required for replace");
+
+    const nextSpec = structuredClone(spec);
+    const step = nextSpec.steps.find((s) => s.id === body.stepId);
+    if (!step) return jsonError("Step not in workflow", 404);
+    step.locators = [body.locator, ...step.locators.filter((l) => !(l.strategy === body.locator!.strategy && l.value === body.locator!.value))];
+    if (step.ambiguity) step.ambiguity = { ...step.ambiguity, resolved: true };
+    nextSpec.provenance = {
+      ...nextSpec.provenance,
+      notes: [...nextSpec.provenance.notes, `Repaired locator for ${step.id} after a run against a changed page.`],
+    };
+
+    const validated = validateSpec(nextSpec);
+    if (!validated.ok) return jsonError(`Repaired workflow invalid: ${validated.errors.join("; ")}`, 422);
+
+    const saved = await saveSpecVersion(run.workflowId, validated.spec, `Repaired locator on ${step.id}`, { keepReview: true });
+    await patchRun(id, { workflowVersion: saved.version, status: "queued", error: null });
+
+    const fresh = await allSteps(id);
+    for (const r of fresh.filter((s) => s.stepId === body.stepId && (s.status === "failed" || s.status === "uncertain"))) {
+      await patchStep(r.id, { status: "pending", error: null, attempts: 0, finishedAt: null });
+      if (r.batchItemId) await patchBatchItem(r.batchItemId, { status: "pending", error: null, finishedAt: null });
+    }
+    void startRun(id);
+    return NextResponse.json({ ok: true, action: "replace", newVersion: saved.version });
+  } catch (err) {
+    return jsonError(messageOf(err), 500);
+  }
+}

@@ -1,0 +1,576 @@
+import { mkdirSync } from "node:fs";
+import { chromium, type Browser, type Page } from "playwright";
+import { db } from "@/db";
+import { eq } from "drizzle-orm";
+import { runSteps, runs as runsTable } from "@/db/schema";
+import {
+  allSteps,
+  createReview,
+  createStepRows,
+  findMatchingDraft,
+  getRun,
+  listReviews,
+  getSpec,
+  listBatchItems,
+  listSteps,
+  patchBatchItem,
+  patchRun,
+  patchStep,
+} from "@/lib/store";
+import type { WorkflowSpec, WorkflowStep } from "@/lib/workflow/schema";
+import { executeStep, StepError, withSim, type StepErrorShape } from "@/lib/runtime/interpreter";
+
+/**
+ * Persisted execution state machine.
+ *
+ * - Every step transition is written before and after the browser action.
+ * - Completed steps are never replayed on resume.
+ * - Reads and local writes may retry within bounds; external writes are never
+ *   silently retried — they reconcile against observed state or ask for review.
+ */
+
+export interface RunControl {
+  pause: boolean;
+  cancel: boolean;
+  repair: boolean;
+}
+
+// Shared across route bundles, so every route sees the same live runs.
+const globalRuns = globalThis as typeof globalThis & { __doneonceRuns?: Map<string, RunExecutor> };
+const executors = (globalRuns.__doneonceRuns ??= new Map<string, RunExecutor>());
+
+export function isRunActive(runId: string) {
+  return executors.has(runId);
+}
+
+export async function controlRun(runId: string, action: "pause" | "resume" | "cancel"): Promise<void> {
+  const ex = executors.get(runId);
+  if (ex) {
+    if (action === "pause") ex.flags.pause = true;
+    if (action === "cancel") ex.flags.cancel = true;
+    if (action === "resume") ex.flags.pause = false;
+    return;
+  }
+  const run = await getRun(runId);
+  if (!run) throw new Error("Run not found");
+  if (action === "pause") await patchRun(runId, { status: "paused" });
+  if (action === "cancel") {
+    await patchRun(runId, { status: "cancelled", finishedAt: new Date() });
+    const steps = await allSteps(runId);
+    for (const s of steps) {
+      if (s.status === "pending" || s.status === "running") await patchStep(s.id, { status: "cancelled" });
+    }
+    const items = await listBatchItems(runId);
+    for (const i of items) {
+      if (i.status === "pending" || i.status === "running") await patchBatchItem(i.id, { status: "cancelled" });
+    }
+  }
+}
+
+/** Called on app load: a run left "running" with no live executor was interrupted. */
+export async function reconcileInterruptedRuns(): Promise<string[]> {
+  const running = await db.select().from(runsTable).where(eq(runsTable.status, "running"));
+  const fixed: string[] = [];
+  for (const run of running) {
+    if (executors.has(run.id)) continue;
+    const spec = await getSpec(run.workflowId, run.workflowVersion);
+    for (const s of await allSteps(run.id)) {
+      if (s.status !== "running") continue;
+      const uncertain = spec?.steps.find((x) => x.id === s.stepId)?.sideEffect === "external-write";
+      await patchStep(s.id, {
+        status: uncertain ? "uncertain" : "pending",
+        error: uncertain
+          ? {
+              code: "interrupted-uncertain",
+              message: "The process stopped after this action was dispatched but before its result was confirmed.",
+              hint: "Resume the run: DoneOnce checks the mailbox before doing anything again.",
+            }
+          : null,
+      });
+    }
+    for (const i of await listBatchItems(run.id)) if (i.status === "running") await patchBatchItem(i.id, { status: "interrupted" });
+    await patchRun(run.id, { status: "interrupted" });
+    fixed.push(run.id);
+  }
+  return fixed;
+}
+
+export async function startRun(runId: string): Promise<void> {
+  if (executors.has(runId)) return;
+  const ex = new RunExecutor(runId);
+  executors.set(runId, ex);
+  try {
+    await ex.start();
+  } finally {
+    executors.delete(runId);
+  }
+}
+
+function sleep(ms: number) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+class RunExecutor {
+  flags: RunControl = { pause: false, cancel: false, repair: false };
+  private browser: Browser | null = null;
+  constructor(private runId: string) {}
+
+  private async launch(): Promise<{ browser: Browser; page: Page; dir: string }> {
+    const dir = `${process.cwd()}/.runs/${this.runId}`;
+    mkdirSync(dir, { recursive: true });
+    const browser = await chromium.launch({
+      headless: true,
+      args: ["--no-sandbox", "--disable-dev-shm-usage"],
+    });
+    const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, acceptDownloads: true });
+    const page = await context.newPage();
+    return { browser, page, dir };
+  }
+
+  async start() {
+    const run = await getRun(this.runId);
+    if (!run) return;
+    if (["completed", "cancelled", "failed"].includes(run.status)) return;
+    const spec = await getSpec(run.workflowId, run.workflowVersion);
+    if (!spec) {
+      await patchRun(this.runId, {
+        status: "failed",
+        error: { code: "spec-missing", message: "The workflow version used by this run no longer exists." },
+        finishedAt: new Date(),
+      });
+      return;
+    }
+
+    if (!spec.provenance.reviewedAt) {
+      await patchRun(this.runId, {
+        status: "paused",
+        error: { code: "review-required", message: "Review this workflow's inferred mappings before running it.", hint: "Open the workflow, confirm the mappings, then resume this run." },
+      });
+      return;
+    }
+
+    const simulate = typeof (run.input as Record<string, unknown>).__simulate === "string" ? String((run.input as Record<string, unknown>).__simulate) : undefined;
+    await patchRun(this.runId, { status: "running", startedAt: run.startedAt ?? new Date(), error: null });
+    const { browser, page, dir } = await this.launch();
+    this.browser = browser;
+
+    try {
+      if (run.mode === "single") {
+        const rows = await listSteps(this.runId);
+        await this.executeSequence(spec, rows, (run.input as Record<string, unknown>) ?? {}, null, page, dir, simulate);
+        await this.finalizeSingle(spec);
+      } else {
+        const items = await listBatchItems(this.runId);
+        for (const item of items) {
+          if (this.flags.cancel || this.flags.pause) break;
+          if (item.status !== "pending" && item.status !== "interrupted") continue;
+          await patchBatchItem(item.id, { status: "running" });
+          const rows = (await allSteps(this.runId)).filter((r) => r.batchItemId === item.id);
+          if (!rows.length) {
+            await createStepRows(this.runId, spec, item.id);
+          }
+          const freshRows = (await allSteps(this.runId)).filter((r) => r.batchItemId === item.id);
+          await this.executeSequence(spec, freshRows, item.input as Record<string, string>, item.id, page, dir, simulate);
+          await this.finalizeItem(spec, item.id);
+          if (this.flags.repair) break;
+        }
+        await this.finalizeBatch();
+      }
+    } catch (err) {
+      await patchRun(this.runId, {
+        status: "failed",
+        error: {
+          code: "runner-crash",
+          message: `The execution service stopped: ${err instanceof Error ? err.message : String(err)}`,
+          hint: "Run history is preserved. Resume the run to continue from the last completed step.",
+        },
+        finishedAt: new Date(),
+      });
+    } finally {
+      await browser.close().catch(() => {});
+      this.browser = null;
+    }
+  }
+
+  private async executeSequence(
+    spec: WorkflowSpec,
+    rows: (typeof runSteps.$inferSelect)[],
+    inputs: Record<string, unknown>,
+    batchItemId: string | null,
+    page: Page,
+    dir: string,
+    simulate?: string,
+  ) {
+    // A resumed run starts in a blank browser. Rebuild the page by replaying
+    // completed read-only steps. Writes are never replayed.
+    if (rows.some((r) => r.status === "completed") && rows.some((r) => r.status === "pending" || r.status === "failed")) {
+      for (const row of rows) {
+        if (row.status !== "completed") continue;
+        const step = spec.steps.find((s) => s.id === row.stepId);
+        if (!step || step.sideEffect !== "read") continue;
+        try {
+          await executeStep(step, { page, spec, inputs, runDir: dir, simulate });
+        } catch (err) {
+          const shape = err instanceof StepError ? err.toShape() : { code: "runtime-error", message: String(err) };
+          const next = rows.find((r) => r.status === "pending" || r.status === "failed")!;
+          await patchStep(next.id, { status: "failed", error: { ...shape, message: `Could not restore the page before resuming: ${shape.message}` } });
+          return;
+        }
+      }
+    }
+
+    for (const row of rows) {
+      if (this.flags.cancel) {
+        if (row.status === "pending") await patchStep(row.id, { status: "cancelled" });
+        continue;
+      }
+      if (this.flags.pause) return;
+      if (row.status === "completed" || row.status === "skipped" || row.status === "cancelled") continue;
+
+      // An uncertain write is settled by looking, not by doing it again.
+      if (row.status === "uncertain") {
+        const reviewed = (await listReviews(this.runId)).some((r) => (r.batchItemId ?? null) === batchItemId);
+        if (reviewed) continue;
+        const existing = await findMatchingDraft(String(inputs.recipient ?? ""), String(inputs.subject ?? ""), String(inputs.message ?? ""), row.startedAt ?? undefined);
+        if (existing) {
+          await createReview({
+            runId: this.runId,
+            batchItemId: batchItemId ?? undefined,
+            kind: "message-draft",
+            title: `Uncertain draft → ${existing.to}`,
+            recipient: existing.to,
+            payload: { to: existing.to, subject: existing.subject, body: existing.body, attachments: existing.attachments, mailboxId: existing.id, uncertain: true },
+          });
+          continue;
+        }
+      }
+
+      const step = spec.steps.find((s) => s.id === row.stepId);
+      if (!step || step.excluded) {
+        await patchStep(row.id, { status: "skipped", finishedAt: new Date() });
+        continue;
+      }
+
+      let attempts = row.attempts + 1;
+      const startedAt = new Date();
+      await patchStep(row.id, { status: "running", attempts, startedAt, error: null });
+
+      const maxAttempts = 1 + (step.retries.classify === "external-write" ? 0 : step.retries.max);
+      let lastError: StepErrorShape | null = null;
+      let done = false;
+
+      while (attempts <= maxAttempts && !done) {
+        try {
+          const out = await executeStep(step, { page, spec, inputs, runDir: dir, simulate });
+          if (step.kind === "draft") {
+            const draft = await this.captureDraft(page, inputs, spec, startedAt);
+            await patchStep(row.id, {
+              status: "completed",
+              output: { ...out.output, ...draft.output },
+              evidence: out.evidence as Record<string, unknown>,
+              finishedAt: new Date(),
+            });
+            if (batchItemId) {
+              await patchBatchItem(batchItemId, { output: draft.output as Record<string, unknown> });
+            }
+            if (draft.review) {
+              await createReview({
+                runId: this.runId,
+                batchItemId: batchItemId ?? undefined,
+                kind: "message-draft",
+                title: `Invoice email → ${draft.output.to}`,
+                recipient: String(draft.output.to ?? ""),
+                payload: draft.review,
+              });
+            }
+            done = true;
+            break;
+          }
+          await patchStep(row.id, {
+            status: "completed",
+            output: out.output,
+            evidence: out.evidence as Record<string, unknown>,
+            finishedAt: new Date(),
+          });
+          done = true;
+        } catch (err) {
+          const shape: StepErrorShape =
+            err instanceof StepError
+              ? err.toShape()
+              : { code: "runtime-error", message: err instanceof Error ? err.message : String(err) };
+
+          if (step.sideEffect === "external-write") {
+            await this.handleExternalFailure(step, shape, row.id, batchItemId, inputs, page, startedAt);
+            // Uncertain writes may continue to the review step; failures stop here.
+            if ((await allSteps(this.runId)).find((r) => r.id === row.id)?.status !== "uncertain") return;
+            done = true;
+            break;
+          }
+
+          lastError = shape;
+          const canRetry = step.retries.classify === "read" && attempts < maxAttempts;
+          if (canRetry) {
+            await sleep(step.retries.backoffMs);
+            attempts++;
+            await patchStep(row.id, { attempts });
+            continue;
+          }
+
+          const needsRepair = shape.code === "locator-not-found" && step.recovery === "pause-for-repair";
+          await patchStep(row.id, {
+            status: "failed",
+            error: shape,
+            evidence: (shape.evidence as Record<string, unknown>) ?? null,
+            finishedAt: new Date(),
+          });
+          if (needsRepair) {
+            this.flags.pause = true;
+            this.flags.repair = true;
+            return;
+          }
+          return; // later steps depend on this one: never carry on past a failure
+        }
+      }
+      if (!done && lastError) {
+        await patchStep(row.id, { status: "failed", error: lastError, finishedAt: new Date() });
+        return;
+      }
+    }
+  }
+
+  /**
+   * External writes are never retried blindly. We reconcile against observed
+   * state (the simulated mailbox) and, if the effect may already exist, mark
+   * the step uncertain and route it to review.
+   */
+  private async handleExternalFailure(
+    step: WorkflowStep,
+    shape: StepErrorShape,
+    stepRowId: string,
+    batchItemId: string | null,
+    inputs: Record<string, unknown>,
+    page: Page,
+    since: Date,
+  ) {
+    const form = await readForm(page).catch(() => null);
+    const to = String(form?.to ?? inputs.recipient ?? "");
+    const subject = String(form?.subject ?? inputs.subject ?? "");
+    const body = String(form?.body ?? inputs.message ?? "");
+    const existing = to && subject ? await findMatchingDraft(to, subject, body, since).catch(() => null) : null;
+
+    if (existing) {
+      await patchStep(stepRowId, {
+        status: "uncertain",
+        error: {
+          code: "effect-uncertain",
+          message: `The action may already have taken effect: a matching draft exists in the simulated mailbox, but the page did not confirm it.`,
+          hint: "Nothing is retried automatically. Review the existing draft — approve it to keep it, or reject it to discard it.",
+          evidence: { mailboxId: existing.id, form },
+        },
+        output: { mailboxId: existing.id, to, subject, body },
+        finishedAt: new Date(),
+      });
+      await createReview({
+        runId: this.runId,
+        batchItemId: batchItemId ?? undefined,
+        kind: "message-draft",
+        title: `Uncertain draft → ${to}`,
+        recipient: to,
+        payload: { subject, body, attachments: [], mailboxId: existing.id, uncertain: true },
+      });
+      if (batchItemId) await patchBatchItem(batchItemId, { status: "awaiting-review" });
+      return;
+    }
+
+    await patchStep(stepRowId, {
+      status: "failed",
+      error: {
+        ...shape,
+        hint:
+          shape.hint ??
+          "No matching effect was found, so a retry is safe once the underlying problem is fixed.",
+      },
+      finishedAt: new Date(),
+    });
+    if (shape.code === "locator-not-found" && step.recovery === "pause-for-repair") {
+      this.flags.pause = true;
+      this.flags.repair = true;
+    }
+  }
+
+  /** Read the real form state the portal is holding, then locate the draft it created. */
+  private async captureDraft(page: Page, inputs: Record<string, unknown>, spec: WorkflowSpec, since: Date) {
+    const form = await readForm(page);
+    const attachment = form.attachment;
+    const draft = await findMatchingDraft(form.to, form.subject, form.body, since);
+    if (!draft) {
+      throw new StepError({
+        code: "draft-not-persisted",
+        message: "The page reported success but no matching draft exists in the simulated mailbox.",
+        hint: "This is a real inconsistency, not a silent failure. The item stays failed so you can investigate.",
+        evidence: { form },
+      });
+    }
+    const attachments = draft.attachments?.length
+      ? draft.attachments
+      : attachment
+        ? [{ id: attachment.replace(/\.pdf$/i, ""), label: attachment }]
+        : [];
+    return {
+      output: {
+        mailboxId: draft.id,
+        to: form.to,
+        subject: form.subject,
+        body: form.body,
+        attachments: attachments.map((a) => a.label ?? a.id),
+        simulation: true,
+        workflowId: spec.id,
+        inputRecipient: inputs.recipient ?? null,
+      },
+      review: {
+        mailboxId: draft.id,
+        to: form.to,
+        subject: form.subject,
+        body: form.body,
+        attachments,
+        simulation: true,
+      },
+    };
+  }
+
+  private async finalizeItem(spec: WorkflowSpec, itemId: string) {
+    const rows = (await allSteps(this.runId)).filter((r) => r.batchItemId === itemId);
+    const failed = rows.find((r) => r.status === "failed");
+    const uncertain = rows.find((r) => r.status === "uncertain");
+    const pending = rows.find((r) => r.status === "pending" || r.status === "running");
+    const itemReviews = (await listReviews(this.runId)).filter((r) => r.batchItemId === itemId);
+
+    if (this.flags.cancel) return;
+    if (failed) {
+      await patchBatchItem(itemId, { status: "failed", error: failed.error, finishedAt: new Date() });
+      return;
+    }
+    if (pending && !failed) {
+      await patchBatchItem(itemId, { status: "interrupted" });
+      return;
+    }
+    if (uncertain || itemReviews.some((r) => r.status === "pending" || r.status === "invalidated")) {
+      await patchBatchItem(itemId, { status: "awaiting-review", finishedAt: new Date() });
+      return;
+    }
+    if (spec.review.required && itemReviews.length && itemReviews.every((r) => r.status === "approved")) {
+      await patchBatchItem(itemId, { status: "completed", finishedAt: new Date() });
+      return;
+    }
+    await patchBatchItem(itemId, { status: "completed", finishedAt: new Date() });
+  }
+
+  private async finalizeSingle(spec: WorkflowSpec) {
+    const rows = await listSteps(this.runId);
+    const failed = rows.find((r) => r.status === "failed");
+    const pending = rows.find((r) => r.status === "pending" || r.status === "running");
+    if (this.flags.cancel) {
+      await patchRun(this.runId, { status: "cancelled", finishedAt: new Date() });
+      return;
+    }
+    if (this.flags.repair || (failed && failed.error?.code === "locator-not-found")) {
+      await patchRun(this.runId, {
+        status: "paused",
+        error: failed?.error ?? null,
+      });
+      return;
+    }
+    if (pending && !failed) {
+      await patchRun(this.runId, { status: "paused" });
+      return;
+    }
+    if (failed) {
+      await patchRun(this.runId, { status: "failed", error: failed.error, finishedAt: new Date() });
+      return;
+    }
+    const itemReviews = await listReviews(this.runId);
+    if (spec.review.required && itemReviews.some((r) => r.status === "pending")) {
+      await patchRun(this.runId, { status: "awaiting-review", finishedAt: new Date() });
+      return;
+    }
+    await patchRun(this.runId, { status: "completed", finishedAt: new Date(), error: null });
+  }
+
+  private async finalizeBatch() {
+    const run = await getRun(this.runId);
+    if (!run) return;
+    const items = await listBatchItems(this.runId);
+    if (this.flags.cancel) {
+      await patchRun(this.runId, { status: "cancelled", finishedAt: new Date() });
+      return;
+    }
+    if (this.flags.repair) {
+      const broken = items.find((i) => i.status === "failed" || i.status === "running");
+      const steps = await allSteps(this.runId);
+      const repairStep = steps.find((s) => s.status === "failed");
+      await patchRun(this.runId, { status: "paused", error: repairStep?.error ?? broken?.error ?? null });
+      return;
+    }
+    if (this.flags.pause || items.some((i) => i.status === "running" || i.status === "interrupted")) {
+      await patchRun(this.runId, { status: "paused" });
+      return;
+    }
+    const awaiting = items.filter((i) => i.status === "awaiting-review").length;
+    const failed = items.filter((i) => i.status === "failed").length;
+    const completed = items.filter((i) => i.status === "completed").length;
+    const blocked = items.filter((i) => i.status === "blocked").length;
+    const anyRunningLeft = items.some((i) => i.status === "pending");
+    if (anyRunningLeft) {
+      await patchRun(this.runId, { status: "paused" });
+      return;
+    }
+    if (awaiting > 0) {
+      await patchRun(this.runId, { status: "awaiting-review", finishedAt: new Date() });
+      return;
+    }
+    if (failed + blocked > 0) {
+      await patchRun(this.runId, {
+        status: "needs-attention",
+        error: {
+          code: "partial-failure",
+          message: `${failed} item(s) failed and ${blocked} were blocked by preflight. ${completed} completed.`,
+          hint: "Open the run to see each item's explanation, fix the source data, and rerun only the eligible items.",
+        },
+        finishedAt: new Date(),
+      });
+      return;
+    }
+    await patchRun(this.runId, { status: "completed", finishedAt: new Date(), error: null });
+  }
+}
+
+async function readForm(page: Page): Promise<{ to: string; subject: string; body: string; attachment: string }> {
+  const grab = async (sel: string) => page.locator(sel).first().inputValue().catch(() => "");
+  return {
+    to: await grab('[name="to"]'),
+    subject: await grab('[name="subject"]'),
+    body: await grab('[name="message"]'),
+    attachment: await grab('[name="attachment"]'),
+  };
+}
+
+/** Resume a paused/interrupted run from its last persisted checkpoint. */
+export async function resumeRun(runId: string) {
+  await patchRun(runId, { status: "queued", error: null });
+  await startRun(runId);
+}
+
+export async function retryItem(runId: string, itemId: string) {
+  const rows = (await allSteps(runId)).filter((r) => r.batchItemId === itemId);
+  for (const r of rows) {
+    if (r.status === "failed" || r.status === "cancelled") { // never redo an "uncertain" write
+      await patchStep(r.id, { status: "pending", error: null, attempts: 0, finishedAt: null });
+    }
+  }
+  await patchBatchItem(itemId, { status: "pending", error: null, finishedAt: null });
+  const run = await getRun(runId);
+  if (run && run.status !== "running") await patchRun(runId, { status: "queued", error: null });
+  await startRun(runId);
+}
+
+export { executors as runExecutors };

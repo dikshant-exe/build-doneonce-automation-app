@@ -1,0 +1,213 @@
+import { NextResponse } from "next/server";
+import { createBatchItems, createRun, createStepRows, getRun, getSpec, listBatchItems, listReviews, listWorkflows } from "@/lib/store";
+import { controlRun } from "@/lib/runtime/runner";
+import { jsonError, messageOf } from "@/lib/api";
+import { parseCsv, preflight } from "@/lib/csv";
+import { applyMapping, duplicateKeyFor, type MappingEntry } from "@/lib/preflight";
+import { ATTACHMENT_INDEX } from "@/lib/portal/data";
+import { validateRunInput } from "@/lib/validate";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * Minimal MCP surface over JSON-RPC 2.0.
+ *
+ * `prepare_run` validates and creates a run but never starts it: preparation
+ * does not bypass the application's review requirements, and external effects
+ * stay governed by the same approval policy.
+ */
+
+interface JsonRpc {
+  jsonrpc?: string;
+  id?: string | number | null;
+  method?: string;
+  params?: Record<string, unknown>;
+}
+
+const TOOLS = [
+  { name: "list_workflows", description: "List saved workflows with version and step counts.", inputSchema: { type: "object", properties: {} } },
+  {
+    name: "describe_workflow",
+    description: "Return the input schema, steps, review policy and allowed origins for one workflow.",
+    inputSchema: { type: "object", properties: { workflowId: { type: "string" } }, required: ["workflowId"] },
+  },
+  {
+    name: "prepare_run",
+    description: "Validate inputs (and optional CSV + column mapping) and create a run in queued state. Does not execute.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        workflowId: { type: "string" },
+        inputs: { type: "object" },
+        csv: { type: "string" },
+        mapping: { type: "object" },
+        csvName: { type: "string" },
+      },
+      required: ["workflowId"],
+    },
+  },
+  { name: "get_run_status", description: "Status, step states and per-item states for a run.", inputSchema: { type: "object", properties: { runId: { type: "string" } }, required: ["runId"] } },
+  { name: "get_run_outputs", description: "Outputs and review decisions produced so far.", inputSchema: { type: "object", properties: { runId: { type: "string" } }, required: ["runId"] } },
+  { name: "cancel_run", description: "Cancel a queued, paused or running run at the next checkpoint.", inputSchema: { type: "object", properties: { runId: { type: "string" } }, required: ["runId"] } },
+];
+
+async function callTool(name: string, args: Record<string, unknown>): Promise<unknown> {
+  switch (name) {
+    case "list_workflows": {
+      const rows = await listWorkflows();
+      return rows.map((w) => ({ id: w.id, name: w.name, version: w.currentVersion, description: w.description }));
+    }
+    case "describe_workflow": {
+      const spec = await getSpec(String(args.workflowId ?? ""));
+      if (!spec) throw new Error("Workflow not found");
+      return {
+        id: spec.id,
+        version: spec.version,
+        name: spec.name,
+        description: spec.description,
+        allowedOrigins: spec.allowedOrigins,
+        inputs: spec.inputs,
+        steps: spec.steps.map((s) => ({ id: s.id, kind: s.kind, label: s.label, sideEffect: s.sideEffect, excluded: s.excluded })),
+        review: spec.review,
+        outputs: spec.outputs,
+      };
+    }
+    case "prepare_run": {
+      const workflowId = String(args.workflowId ?? "");
+      const spec = await getSpec(workflowId);
+      if (!spec) throw new Error("Workflow not found");
+      const inputs = (args.inputs ?? {}) as Record<string, string>;
+
+      if (args.csv) {
+        const parsed = parseCsv(String(args.csv));
+        if (parsed.errors.length) throw new Error(`CSV invalid: ${parsed.errors[0]?.message}`);
+        const mapping = (args.mapping ?? {}) as Record<string, MappingEntry>;
+        const { rows, columnMapping } = applyMapping(parsed.rows, mapping);
+        const result = preflight({
+          rows,
+          mapping: columnMapping,
+          inputs: spec.inputs.map((i) => ({ id: i.id, label: i.label, type: i.type, required: i.required, pattern: i.pattern })),
+          duplicateKey: duplicateKeyFor(parsed.headers),
+          attachments: ATTACHMENT_INDEX,
+        });
+        const run = await createRun({
+          workflowId,
+          workflowVersion: spec.version,
+          mode: "batch",
+          csvName: String(args.csvName ?? "imported.csv"),
+          source: "mcp",
+          status: "queued",
+        });
+        const blocked = new Map<number, { code: string; message: string; hint?: string }[]>();
+        for (const issue of result.issues) {
+          const list = blocked.get(issue.rowIndex) ?? [];
+          list.push({ code: issue.code, message: issue.message, hint: issue.hint });
+          blocked.set(issue.rowIndex, list);
+        }
+        await createBatchItems(
+          run.id,
+          parsed.rows.map((row, rowIndex) => {
+            const errors = blocked.get(rowIndex) ?? [];
+            const eligible = result.eligible.find((e) => e.rowIndex === rowIndex);
+            if (errors.length) {
+              return { rowIndex, rowKey: eligible?.rowKey ?? "", input: eligible?.input ?? {}, status: "blocked", error: { code: errors[0]!.code, message: errors.map((e) => e.message).join(" "), hint: errors[0]!.hint } };
+            }
+            return { rowIndex, rowKey: eligible?.rowKey ?? "", input: eligible?.input ?? {}, status: "pending", error: null };
+          }),
+        );
+        return {
+          runId: run.id,
+          status: "queued",
+          mode: "batch",
+          eligible: result.eligible.length,
+          blocked: parsed.rows.length - result.eligible.length,
+          note: spec.provenance.reviewedAt
+          ? "Run is prepared only. Start it from the application; outputs still require review approval."
+          : "Run is prepared only. A person must review this workflow's mappings in the application before it can start.",
+        };
+      }
+
+      const issues = validateRunInput(spec, inputs);
+      if (issues.length) throw new Error(`Invalid inputs: ${issues.map((i) => i.message).join(" ")}`);
+      const run = await createRun({ workflowId, workflowVersion: spec.version, mode: "single", input: inputs, source: "mcp", status: "queued" });
+      await createStepRows(run.id, spec);
+      return {
+        runId: run.id,
+        status: "queued",
+        mode: "single",
+        note: spec.provenance.reviewedAt
+          ? "Run is prepared only. Start it from the application; outputs still require review approval."
+          : "Run is prepared only. A person must review this workflow's mappings in the application before it can start.",
+      };
+    }
+    case "get_run_status": {
+      const run = await getRun(String(args.runId ?? ""));
+      if (!run) throw new Error("Run not found");
+      const items = await listBatchItems(run.id);
+      const reviews = await listReviews(run.id);
+      return {
+        runId: run.id,
+        status: run.status,
+        mode: run.mode,
+        workflowVersion: run.workflowVersion,
+        error: run.error,
+        items: items.map((i) => ({ row: i.rowIndex + 2, key: i.rowKey, status: i.status, error: i.error })),
+        pendingReviews: reviews.filter((r) => r.status === "pending").length,
+      };
+    }
+    case "get_run_outputs": {
+      const run = await getRun(String(args.runId ?? ""));
+      if (!run) throw new Error("Run not found");
+      const items = await listBatchItems(run.id);
+      const reviews = await listReviews(run.id);
+      return {
+        runId: run.id,
+        outputs: items.map((i) => ({ row: i.rowIndex + 2, output: i.output, status: i.status })),
+        reviews: reviews.map((r) => ({ id: r.id, status: r.status, title: r.title, recipient: r.recipient, approved: r.status === "approved" })),
+      };
+    }
+    case "cancel_run": {
+      const run = await getRun(String(args.runId ?? ""));
+      if (!run) throw new Error("Run not found");
+      await controlRun(run.id, "cancel");
+      const after = await getRun(run.id);
+      return { runId: run.id, status: after?.status };
+    }
+    default:
+      throw new Error(`Unknown tool: ${name}`);
+  }
+}
+
+export async function POST(req: Request) {
+  let rpc: JsonRpc;
+  try {
+    rpc = await req.json();
+  } catch {
+    return jsonError("Invalid JSON-RPC payload", 400);
+  }
+  const id = rpc.id ?? null;
+  const respond = (result: unknown) => NextResponse.json({ jsonrpc: "2.0", id, result });
+  const fail = (code: number, message: string) => NextResponse.json({ jsonrpc: "2.0", id, error: { code, message } });
+
+  try {
+    if (rpc.method === "initialize") {
+      return respond({ protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "doneonce", version: "0.1.0" } });
+    }
+    if (rpc.method === "notifications/initialized") return respond({});
+    if (rpc.method === "tools/list") return respond({ tools: TOOLS });
+    if (rpc.method === "tools/call") {
+      const params = rpc.params ?? {};
+      const name = String(params.name ?? "");
+      const args = (params.arguments ?? {}) as Record<string, unknown>;
+      try {
+        const result = await callTool(name, args);
+        return respond({ content: [{ type: "text", text: JSON.stringify(result, null, 2) }], structuredContent: result as Record<string, unknown> });
+      } catch (err) {
+        return respond({ content: [{ type: "text", text: `Error: ${messageOf(err)}` }], isError: true });
+      }
+    }
+    return fail(-32601, `Method not found: ${rpc.method}`);
+  } catch (err) {
+    return fail(-32603, messageOf(err));
+  }
+}
