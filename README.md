@@ -1,93 +1,90 @@
 # DoneOnce
 
-**Do it once. Teach it once. Run it again.**
-
-Demonstrate a browser task once. DoneOnce turns it into an editable workflow, runs it
-for every row of a CSV, and shows you each draft before anything goes further.
-
-Everything runs on your computer. The mailbox is a **simulation**: no email is ever sent.
+Do a browser task once while DoneOnce watches. Then repeat it for a whole list.
+It runs on your own computer.
 
 ![Batch run](docs/screenshots/batch-run.png)
 
-## Quick start
+## Download
+
+Get the app from the **[Releases page](../../releases/latest)**. You also need Google Chrome or Microsoft Edge.
+
+| Computer | File |
+| --- | --- |
+| Windows | `DoneOnce-Setup-….exe` |
+| Mac with Apple chip | `…-mac-arm64.dmg` |
+| Intel Mac | `…-mac-x64.dmg` |
+| Linux | `….AppImage` |
+
+The app is not code-signed, so you will see a warning the first time.
+Windows: **More info → Run anyway**. Mac: **System Settings → Privacy & Security → Open Anyway**.
+
+## What you can do
+
+**Repeat a website task**
+
+1. **Teach a task** → under "record a real website", enter the address.
+   If it needs a login, press **Sign in first**. You type your password into the browser window, never into DoneOnce.
+2. Do the task once, then press Stop and Compile.
+3. Check the steps.
+4. Run it once, or on a CSV file.
+5. Before anything is saved, sent, paid or deleted, it waits for you in **To review**.
+
+**Send email to a list**
+
+1. **Settings** → add your email account. Gmail, Outlook and Yahoo need an *app password*.
+2. **Email** → load a CSV, write one message with `{Column}` placeholders, attach files if you like.
+3. Check the drafts, approve, send. Up to 100 at a time.
+
+**AI help (optional)** — add your own OpenAI-compatible service or a local one in Settings.
+It can draft an email or explain a workflow. It only sees names and your one-line request, not your list.
+
+**Just trying it?** Use the **Sample portal** in the sidebar. Everything in it is fake. See [docs/DEMO.md](docs/DEMO.md).
+
+## Limits
+
+- Websites differ. Frames, pop-up tabs, drag and drop, captchas and two-step codes during a run are not handled.
+  Test each workflow on one record before running a list.
+- Some sites forbid automation in their terms. Check before you use it on them.
+- If a connection drops while sending, the email is marked **uncertain** and is never resent on its own.
+- Email was tested against a local test server, and AI against a stand-in, not against live providers.
+- Passwords and keys are saved in a private file on your computer, not encrypted.
+  The browser profile keeps you signed in to sites, so protect your computer account.
+
+Details: [docs/CAPABILITIES.md](docs/CAPABILITIES.md).
+
+## Run from the code
 
 Needs Node.js 20.9 or newer.
 
 ```bash
 npm install
-npm run setup     # downloads the Chromium used to run workflows
-npm run build
-npm start         # http://127.0.0.1:3000
+npm run setup       # downloads a browser for running workflows
+npm run desktop     # the desktop app
+# or, in your browser:
+npm run build && npm start     # http://127.0.0.1:3000
 ```
-
-The database (SQLite) is created on first start. There is nothing else to install.
-For development use `npm run dev`.
-
-Then:
-
-1. **Teach a task** → Start recording → Open portal.
-2. Open **Aurora Bakery** → **Prepare invoice email**, fill the form, press **Create draft**.
-3. Stop, then **Compile into workflow**.
-4. Read the inferred mappings, tick the box, **Continue to run setup**.
-5. Load the sample CSV, check the preview, start the run.
-6. Inspect each draft in the **Review inbox**.
-
-A spoken version is in [docs/DEMO.md](docs/DEMO.md).
-
-## Status
-
-| Works locally (covered by automated tests) | Built, not covered by tests | Planned, not built |
-| --- | --- | --- |
-| Recording, compiling, single and batch runs | MCP interface | Real email provider |
-| Review inbox, approval bound to content | Importing and exporting packages in the UI | AI suggestions |
-| Pause, resume, repair, duplicate handling | Editing and adding steps in the studio | Recording sites outside this computer |
-| Chrome extension recording on the sample portal | | |
-
-Nothing has been tested against a live external service.
-Full list: [docs/CAPABILITIES.md](docs/CAPABILITIES.md).
-
-## Chrome extension
-
-1. Open `chrome://extensions`, turn on **Developer mode**.
-2. **Load unpacked** → choose the `extension/` folder.
-3. In DoneOnce start a teaching session and copy the pairing code.
-4. Open the page to record, click the extension, enter the code, **Start on this tab**.
-5. When done, press **Stop** in the extension, then Stop and Compile in DoneOnce.
-
-It only records pages on `localhost` or `127.0.0.1`.
 
 ## Tests
 
 ```bash
-npm run typecheck && npm run lint && npm test
-
-# end to end: in one terminal
-DONEONCE_TOKEN=test-token DONEONCE_DB=data/test.db npm start -- -p 3100
-# in another
-npm run test:e2e
-npm run test:extension
+npm run test:all
 ```
 
-The end-to-end tests expect an empty database. Delete `data/test.db` before each run.
-On Windows PowerShell set the variables first: `$env:DONEONCE_TOKEN="test-token"`.
+It starts its own servers on port 3100 with empty data. Nothing is sent outside your computer.
+
+Every push to `main` runs the tests and rebuilds the downloads.
+Raise `version` in `package.json` to publish a new release instead of replacing the last one.
 
 ## MCP
 
-Endpoint: `POST http://127.0.0.1:3000/api/mcp` with `Authorization: Bearer <DONEONCE_TOKEN>`.
-Tools: `list_workflows`, `describe_workflow`, `prepare_run`, `get_run_status`,
-`get_run_outputs`, `cancel_run`. Preparing a run never starts it or skips review.
+`POST /api/mcp` with `Authorization: Bearer <token>`.
+In the desktop app the address is `http://127.0.0.1:47821`, and **Help → Copy access token** gives the token.
+From code, set `DONEONCE_TOKEN` yourself.
+Tools: `list_workflows`, `describe_workflow`, `prepare_run`, `get_run_status`, `get_run_outputs`, `cancel_run`.
+Preparing a run never starts it.
 
-## Example package
+## Chrome extension
 
-`examples/invoice-email.doneonce.json` can be imported from the Workflow library.
-It is tied to `http://127.0.0.1:3000`, and must be reviewed before it runs.
-
-## Troubleshooting
-
-| Problem | Fix |
-| --- | --- |
-| Run fails with "Executable doesn't exist" | `npm run setup` |
-| "DoneOnce only answers on localhost" | Open `http://127.0.0.1:3000`, not a network address |
-| Script or MCP client gets 401 | Set `DONEONCE_TOKEN` and send it as a Bearer token |
-| "Review this workflow's inferred mappings" | Open the workflow, tick the review box, continue |
-| Old `DATABASE_URL` / PostgreSQL setup | No longer used. Earlier PostgreSQL data is not migrated |
+Optional, for recording the sample portal in your own Chrome when running from code:
+`chrome://extensions` → Developer mode → **Load unpacked** → `extension/`.

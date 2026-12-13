@@ -1,13 +1,13 @@
 @import "tailwindcss";
 
 :root {
-  --bg: #f6f3ee;
-  --bg-raised: #fffdf9;
-  --ink: #1a1815;
-  --ink-soft: #57514a;
-  --line: #e3ddd3;
-  --accent: #a8551b;
-  --accent-soft: #f3e5d8;
+  --bg: #fafafa;
+  --bg-raised: #ffffff;
+  --ink: #18181b;
+  --ink-soft: #5b5b63;
+  --line: #e4e4e7;
+  --accent: #1d4ed8;
+  --accent-soft: #eff4ff;
   --ok: #1f6f4a;
   --warn: #8a6100;
   --bad: #9b2c2c;
@@ -29,14 +29,6 @@ body {
 
 .tnum {
   font-variant-numeric: tabular-nums;
-}
-
-.eyebrow {
-  font-size: 0.6875rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  font-weight: 600;
-  color: var(--ink-soft);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -63,16 +55,11 @@ body {
   animation: pulse-rec 1.4s ease-in-out infinite;
 }
 
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-.rise {
-  animation: rise 0.28s ease-out both;
+/* Only the sample portal (a pretend company site) uses this. */
+.eyebrow {
+  font-size: 0.6875rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-weight: 600;
+  color: var(--ink-soft);
 }

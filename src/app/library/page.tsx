@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Panel, PanelHead, Btn, StatusChip, inputCls } from "@/components/ui";
+import { Panel, PanelHead, Btn, inputCls } from "@/components/ui";
 
 interface Wf {
   id: string;
@@ -102,14 +102,12 @@ export default function LibraryPage() {
   );
 
   return (
-    <main className="space-y-6 pt-8">
+    <main className="space-y-6 pt-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="eyebrow">Workflow library</p>
-          <h1 className="mt-2 text-3xl font-black tracking-tight">Versioned, portable workflows</h1>
+          <h1 className="mt-2 text-2xl font-semibold">Workflows</h1>
           <p className="mt-1 max-w-2xl text-sm text-[var(--ink-soft)]">
-            Search, duplicate and exchange workflows as portable packages. Exports exclude credentials, private session state and run data
-            unless explicitly included — and secret-looking keys are stripped and reported either way.
+            Open, copy, or share a workflow as a file. Passwords, keys and run history are never included.
           </p>
         </div>
         <label className="cursor-pointer rounded-md border border-[var(--line)] bg-white px-3.5 py-2 text-sm font-semibold hover:bg-stone-50">
@@ -125,8 +123,8 @@ export default function LibraryPage() {
 
       <input className={`${inputCls} max-w-md`} placeholder="Search workflows…" value={query} onChange={(e) => setQuery(e.target.value)} />
 
-      {message && <p className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">{message}</p>}
-      {error && <p className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
+      {message && <p className="rounded-md border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">{message}</p>}
+      {error && <p className="rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
 
       <Panel>
         <PanelHead title={`${filtered.length} workflow(s)`} note="Every edit saves a new version" />
@@ -136,11 +134,10 @@ export default function LibraryPage() {
             <li key={w.id} className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <a href={`/workflows/${w.id}`} className="text-sm font-bold hover:text-[var(--accent)]">{w.name}</a>
-                  <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-stone-600">
+                  <a href={`/workflows/${w.id}`} className="text-sm font-medium hover:text-[var(--accent)]">{w.name}</a>
+                  <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[10px] font-medium text-stone-600">
                     v{w.currentVersion}
                   </span>
-                  <StatusChip status="completed" />
                 </div>
                 <p className="mt-0.5 truncate text-xs text-[var(--ink-soft)]">{w.description}</p>
                 <p className="mt-0.5 text-[11px] text-[var(--ink-soft)]">
@@ -162,7 +159,6 @@ export default function LibraryPage() {
         <PanelHead title="Portable package contents" note="What an export contains — and what it never contains" />
         <div className="grid gap-4 p-5 text-sm md:grid-cols-2">
           <div>
-            <p className="eyebrow mb-2 text-emerald-800">Included</p>
             <ul className="space-y-1 text-[var(--ink-soft)]">
               <li>✓ Workflow identity, version and description</li>
               <li>✓ Input schema with examples and patterns</li>
@@ -172,7 +168,6 @@ export default function LibraryPage() {
             </ul>
           </div>
           <div>
-            <p className="eyebrow mb-2 text-red-800">Excluded</p>
             <ul className="space-y-1 text-[var(--ink-soft)]">
               <li>✗ Credentials, API keys, tokens</li>
               <li>✗ Cookies, session storage, authorization headers</li>

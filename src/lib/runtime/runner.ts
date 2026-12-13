@@ -1,5 +1,7 @@
-import { mkdirSync } from "node:fs";
-import { chromium, type Browser, type Page } from "playwright";
+import type { Page } from "playwright";
+import { closeProfile, isLocalOrigin, launchClean, openProfile } from "@/lib/browser";
+import { dataDir } from "@/lib/paths";
+import { approvalState, requestApproval } from "@/lib/runtime/approval";
 import { db } from "@/db";
 import { eq } from "drizzle-orm";
 import { runSteps, runs as runsTable } from "@/db/schema";
@@ -38,6 +40,7 @@ export interface RunControl {
 // Shared across route bundles, so every route sees the same live runs.
 const globalRuns = globalThis as typeof globalThis & { __doneonceRuns?: Map<string, RunExecutor> };
 const executors = (globalRuns.__doneonceRuns ??= new Map<string, RunExecutor>());
+const runAgain = new Set<string>();
 
 export function isRunActive(runId: string) {
   return executors.has(runId);
@@ -96,14 +99,21 @@ export async function reconcileInterruptedRuns(): Promise<string[]> {
 }
 
 export async function startRun(runId: string): Promise<void> {
-  if (executors.has(runId)) return;
-  const ex = new RunExecutor(runId);
-  executors.set(runId, ex);
-  try {
-    await ex.start();
-  } finally {
-    executors.delete(runId);
+  if (executors.has(runId)) {
+    // Still winding down from the last pause: run once more after it, don't drop the request.
+    runAgain.add(runId);
+    return;
   }
+  do {
+    runAgain.delete(runId);
+    const ex = new RunExecutor(runId);
+    executors.set(runId, ex);
+    try {
+      await ex.start();
+    } finally {
+      executors.delete(runId);
+    }
+  } while (runAgain.delete(runId) && (await getRun(runId))?.status !== "cancelled");
 }
 
 function sleep(ms: number) {
@@ -112,19 +122,19 @@ function sleep(ms: number) {
 
 class RunExecutor {
   flags: RunControl = { pause: false, cancel: false, repair: false };
-  private browser: Browser | null = null;
   constructor(private runId: string) {}
 
-  private async launch(): Promise<{ browser: Browser; page: Page; dir: string }> {
-    const dir = `${process.cwd()}/.runs/${this.runId}`;
-    mkdirSync(dir, { recursive: true });
-    const browser = await chromium.launch({
-      headless: true,
-      args: ["--no-sandbox", "--disable-dev-shm-usage"],
-    });
-    const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, acceptDownloads: true });
-    const page = await context.newPage();
-    return { browser, page, dir };
+  /** The sample portal runs hidden in a clean browser; real sites use your saved profile. */
+  private async launch(spec: WorkflowSpec): Promise<{ page: Page; dir: string; close: () => Promise<void> }> {
+    const dir = dataDir("runs", this.runId);
+    if (spec.allowedOrigins.every(isLocalOrigin)) {
+      const browser = await launchClean();
+      const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, acceptDownloads: true });
+      return { page: await context.newPage(), dir, close: () => browser.close().catch(() => {}) };
+    }
+    const owner = `run ${this.runId.slice(0, 8)}`;
+    const context = await openProfile(owner);
+    return { page: context.pages()[0] ?? (await context.newPage()), dir, close: () => closeProfile(owner) };
   }
 
   async start() {
@@ -151,8 +161,14 @@ class RunExecutor {
 
     const simulate = typeof (run.input as Record<string, unknown>).__simulate === "string" ? String((run.input as Record<string, unknown>).__simulate) : undefined;
     await patchRun(this.runId, { status: "running", startedAt: run.startedAt ?? new Date(), error: null });
-    const { browser, page, dir } = await this.launch();
-    this.browser = browser;
+    let session: Awaited<ReturnType<RunExecutor["launch"]>>;
+    try {
+      session = await this.launch(spec);
+    } catch (err) {
+      await patchRun(this.runId, { status: "paused", error: { code: "browser-unavailable", message: err instanceof Error ? err.message : String(err), hint: "Then resume this run." } });
+      return;
+    }
+    const { page, dir } = session;
 
     try {
       if (run.mode === "single") {
@@ -160,10 +176,11 @@ class RunExecutor {
         await this.executeSequence(spec, rows, (run.input as Record<string, unknown>) ?? {}, null, page, dir, simulate);
         await this.finalizeSingle(spec);
       } else {
-        const items = await listBatchItems(this.runId);
-        for (const item of items) {
+        // Re-read each time: an approval given mid-run puts its row back in the queue.
+        for (;;) {
           if (this.flags.cancel || this.flags.pause) break;
-          if (item.status !== "pending" && item.status !== "interrupted") continue;
+          const item = (await listBatchItems(this.runId)).find((i) => i.status === "pending" || i.status === "interrupted");
+          if (!item) break;
           await patchBatchItem(item.id, { status: "running" });
           const rows = (await allSteps(this.runId)).filter((r) => r.batchItemId === item.id);
           if (!rows.length) {
@@ -187,8 +204,7 @@ class RunExecutor {
         finishedAt: new Date(),
       });
     } finally {
-      await browser.close().catch(() => {});
-      this.browser = null;
+      await session.close();
     }
   }
 
@@ -203,7 +219,7 @@ class RunExecutor {
   ) {
     // A resumed run starts in a blank browser. Rebuild the page by replaying
     // completed read-only steps. Writes are never replayed.
-    if (rows.some((r) => r.status === "completed") && rows.some((r) => r.status === "pending" || r.status === "failed")) {
+    if (rows.some((r) => r.status === "completed") && rows.some((r) => ["pending", "failed", "awaiting-review"].includes(r.status))) {
       for (const row of rows) {
         if (row.status !== "completed") continue;
         const step = spec.steps.find((s) => s.id === row.stepId);
@@ -227,7 +243,10 @@ class RunExecutor {
       if (this.flags.pause) return;
       if (row.status === "completed" || row.status === "skipped" || row.status === "cancelled") continue;
 
-      // An uncertain write is settled by looking, not by doing it again.
+      // Only a person can settle an uncertain change on a real site.
+      if (row.status === "uncertain" && row.actionKind !== "draft") return;
+
+      // An uncertain draft is settled by looking, not by doing it again.
       if (row.status === "uncertain") {
         const reviewed = (await listReviews(this.runId)).some((r) => (r.batchItemId ?? null) === batchItemId);
         if (reviewed) continue;
@@ -249,6 +268,19 @@ class RunExecutor {
       if (!step || step.excluded) {
         await patchStep(row.id, { status: "skipped", finishedAt: new Date() });
         continue;
+      }
+
+      if (step.approval) {
+        const approval = await approvalState(this.runId, batchItemId, step, spec, inputs, page.url());
+        if (approval === "rejected") {
+          await patchStep(row.id, { status: "cancelled", finishedAt: new Date() });
+          return;
+        }
+        if (approval !== "approved") {
+          if (approval === "none") await requestApproval(this.runId, batchItemId, step, spec, inputs, page.url());
+          await patchStep(row.id, { status: "awaiting-review" });
+          return;
+        }
       }
 
       let attempts = row.attempts + 1;
@@ -352,6 +384,19 @@ class RunExecutor {
     page: Page,
     since: Date,
   ) {
+    if (step.kind !== "draft") {
+      const notStarted = shape.code === "locator-not-found";
+      await patchStep(stepRowId, {
+        status: notStarted ? "failed" : "uncertain",
+        error: notStarted ? shape : { ...shape, code: "effect-uncertain", hint: "Check the site yourself. DoneOnce will not try this again." },
+        finishedAt: new Date(),
+      });
+      if (notStarted && step.recovery === "pause-for-repair") {
+        this.flags.pause = true;
+        this.flags.repair = true;
+      }
+      return;
+    }
     const form = await readForm(page).catch(() => null);
     const to = String(form?.to ?? inputs.recipient ?? "");
     const subject = String(form?.subject ?? inputs.subject ?? "");
@@ -450,6 +495,14 @@ class RunExecutor {
       await patchBatchItem(itemId, { status: "failed", error: failed.error, finishedAt: new Date() });
       return;
     }
+    if (rows.some((r) => r.status === "awaiting-review")) {
+      await patchBatchItem(itemId, { status: "awaiting-review" });
+      return;
+    }
+    if (rows.some((r) => r.status === "cancelled")) {
+      await patchBatchItem(itemId, { status: "cancelled", finishedAt: new Date() });
+      return;
+    }
     if (pending && !failed) {
       await patchBatchItem(itemId, { status: "interrupted" });
       return;
@@ -478,6 +531,14 @@ class RunExecutor {
         status: "paused",
         error: failed?.error ?? null,
       });
+      return;
+    }
+    if (rows.some((r) => r.status === "awaiting-review" || r.status === "uncertain") && !failed) {
+      await patchRun(this.runId, { status: "awaiting-review" });
+      return;
+    }
+    if (rows.some((r) => r.status === "cancelled")) {
+      await patchRun(this.runId, { status: "cancelled", finishedAt: new Date() });
       return;
     }
     if (pending && !failed) {

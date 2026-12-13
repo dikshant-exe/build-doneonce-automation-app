@@ -127,10 +127,9 @@ function Setup() {
 
   if (!workflowId || !workflows.length) {
     return (
-      <main className="space-y-6 pt-8">
+      <main className="space-y-6 pt-6">
         <div>
-          <p className="eyebrow">Run setup</p>
-          <h1 className="mt-2 text-3xl font-black tracking-tight">Choose a workflow</h1>
+          <h1 className="mt-2 text-2xl font-semibold">Choose a workflow</h1>
         </div>
         <Panel>
           <div className="divide-y divide-[var(--line)]">
@@ -138,7 +137,7 @@ function Setup() {
             {workflows.map((w) => (
               <a key={w.id} href={`/runs/new?workflowId=${w.id}`} className="flex items-center justify-between px-5 py-4 hover:bg-stone-50">
                 <div>
-                  <p className="text-sm font-bold">{w.name}</p>
+                  <p className="text-sm font-medium">{w.name}</p>
                   <p className="text-xs text-[var(--ink-soft)]">v{w.currentVersion} · {w.stepCount} steps · {w.description}</p>
                 </div>
                 <span className="text-xs font-semibold text-[var(--accent)]">Select →</span>
@@ -152,16 +151,15 @@ function Setup() {
   }
 
   return (
-    <main className="space-y-6 pt-8">
+    <main className="space-y-6 pt-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="eyebrow">Run setup</p>
-          <h1 className="mt-2 text-3xl font-black tracking-tight">{spec?.name ?? "…"}</h1>
+          <h1 className="mt-2 text-2xl font-semibold">{spec?.name ?? "…"}</h1>
           <p className="mt-1 text-sm text-[var(--ink-soft)]">
             {spec ? `${spec.steps.filter((s) => !s.excluded).length} steps · v${spec.version} · review required: ${spec.review.required ? "yes" : "no"}` : "Loading"}
           </p>
         </div>
-        <div className="flex gap-1 rounded-lg border border-[var(--line)] bg-white p-1">
+        <div className="flex gap-1 rounded-md border border-[var(--line)] bg-white p-1">
           {(["batch", "single"] as const).map((m) => (
             <button
               key={m}
@@ -175,13 +173,13 @@ function Setup() {
       </div>
 
       {spec && !spec.provenance.reviewedAt && (
-        <p className="rounded-lg border border-amber-400 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+        <p className="rounded-md border border-amber-400 bg-amber-50 px-4 py-3 text-sm text-amber-950">
           This version has not been reviewed yet, so it cannot run.{" "}
-          <a href={`/workflows/${workflowId}`} className="font-bold underline">Review the inferred mappings</a>.
+          <a href={`/workflows/${workflowId}`} className="font-medium underline">Review the inferred mappings</a>.
         </p>
       )}
 
-      {error && <p className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
+      {error && <p className="rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
 
       {mode === "single" && spec && (
         <Panel>
@@ -189,7 +187,7 @@ function Setup() {
           <div className="grid gap-4 p-5 sm:grid-cols-2">
             {spec.inputs.map((i) => (
               <label key={i.id} className="block">
-                <span className="text-xs font-bold uppercase tracking-wide text-[var(--ink-soft)]">
+                <span className="text-xs font-medium text-[var(--ink-soft)]">
                   {i.label} {i.required && <span className="text-[var(--accent)]">*</span>}
                 </span>
                 {i.type === "text" ? (
@@ -261,7 +259,7 @@ function Setup() {
                   {spec?.inputs.map((i) => (
                     <div key={i.id} className="grid gap-3 sm:grid-cols-[200px_1fr]">
                       <div>
-                        <p className="text-sm font-bold">{i.label}</p>
+                        <p className="text-sm font-medium">{i.label}</p>
                         <p className="text-xs text-[var(--ink-soft)]">{i.type}</p>
                       </div>
                       <div className="flex flex-wrap gap-2">
@@ -310,8 +308,8 @@ function Setup() {
                 />
                 <div className="p-5">
                   {pf.duplicates.length > 0 && (
-                    <div className="mb-4 rounded-lg border border-amber-400 bg-amber-50 px-4 py-3 text-xs text-amber-950">
-                      <p className="font-bold">Duplicate rows detected on the key: {pf.duplicates.map((d) => d.rowKey).join(" · ")}</p>
+                    <div className="mb-4 rounded-md border border-amber-400 bg-amber-50 px-4 py-3 text-xs text-amber-950">
+                      <p className="font-medium">Duplicate rows detected on the key: {pf.duplicates.map((d) => d.rowKey).join(" · ")}</p>
                       <p className="mt-1">Every occurrence is blocked so a client cannot be contacted twice from one import.</p>
                     </div>
                   )}
@@ -321,8 +319,8 @@ function Setup() {
                   ) : (
                     <ul className="space-y-2">
                       {issuesByRow.map(([rowIndex, issues]) => (
-                        <li key={rowIndex} className="rounded-lg border border-red-200 bg-red-50 px-4 py-3">
-                          <p className="text-xs font-bold uppercase tracking-wide text-red-800">
+                        <li key={rowIndex} className="rounded-md border border-red-200 bg-red-50 px-4 py-3">
+                          <p className="text-xs font-medium text-red-800">
                             Row {rowIndex + 2} · {issues[0]!.code.replace(/-/g, " ")}
                           </p>
                           {issues.map((i, k) => (
@@ -336,10 +334,9 @@ function Setup() {
 
                   {pf.eligible.length > 0 && (
                     <div className="mt-4">
-                      <p className="eyebrow">Preview — rows that will run</p>
-                      <div className="mt-2 overflow-x-auto rounded-lg border border-[var(--line)]">
+                      <div className="mt-2 overflow-x-auto rounded-md border border-[var(--line)]">
                         <table className="w-full text-xs">
-                          <thead className="bg-stone-50 text-left uppercase tracking-wide text-[var(--ink-soft)]">
+                          <thead className="bg-stone-50 text-left text-[var(--ink-soft)]">
                             <tr>
                               <th className="px-3 py-2">Row</th>
                               <th className="px-3 py-2">Key</th>

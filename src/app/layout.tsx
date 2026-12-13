@@ -4,16 +4,16 @@ import Nav from "@/components/Nav";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "DoneOnce — do it once, teach it once, run it again",
-  description: "Local-first automation: demonstrate a browser task once, review the whole batch.",
+  title: "DoneOnce",
+  description: "Show a browser task once, then repeat it for a whole list. Runs on your computer.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
-      <body className="min-h-screen antialiased">
+      <body className="min-h-screen antialiased md:flex">
         <Nav />
-        <div className="mx-auto max-w-[1400px] px-5 pb-16">{children}</div>
+        <div className="min-w-0 max-w-[1200px] flex-1 px-4 pb-16 md:px-8">{children}</div>
       </body>
     </html>
   );

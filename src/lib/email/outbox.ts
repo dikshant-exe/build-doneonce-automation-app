@@ -1,0 +1,181 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { and, asc, eq, inArray, ne } from "drizzle-orm";
+import { db } from "@/db";
+import { outbox } from "@/db/schema";
+import { parseCsv } from "@/lib/csv";
+import { userFile } from "@/lib/files";
+import { definitelyNotSent, mailSettings, transportFor } from "@/lib/email/smtp";
+
+export const MAX_EMAILS = 100;
+const EMAIL_RE = /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/;
+
+export interface Message {
+  to: string;
+  subject: string;
+  body: string;
+  attachment: string | null;
+}
+export interface Blocked {
+  line: number;
+  reason: string;
+}
+
+function fileBytes(name: string): Buffer {
+  const path = userFile(name);
+  if (!path) throw new Error(`There is no uploaded file called "${name}".`);
+  return readFileSync(path);
+}
+
+/** What an approval covers: the address, the words and the exact file. */
+export function messageHash(m: Message): string {
+  const file = m.attachment ? createHash("sha256").update(fileBytes(m.attachment)).digest("hex") : null;
+  return createHash("sha256").update(JSON.stringify([m.to, m.subject, m.body, m.attachment, file])).digest("hex");
+}
+
+function check(m: Message) {
+  if (!EMAIL_RE.test(m.to)) throw new Error(`"${m.to}" is not one valid email address.`);
+  if (!m.subject.trim() || /[\r\n]/.test(m.subject)) throw new Error("The subject must be one non-empty line.");
+  if (!m.body.trim()) throw new Error("The message is empty.");
+}
+
+/** `{Column name}` in the templates is replaced with that row's value. */
+export function fill(template: string, row: Record<string, string>): string {
+  return template.replace(/\{([^{}\r\n]+)\}/g, (_, key: string) => {
+    const value = row[key.trim()];
+    if (value === undefined) throw new Error(`There is no column called "${key.trim()}".`);
+    if (value === "") throw new Error(`"${key.trim()}" is empty in this row.`);
+    return value;
+  });
+}
+
+export function compose(opts: { csv: string; toColumn: string; subject: string; body: string; attachmentColumn?: string }) {
+  const { headers, rows, errors } = parseCsv(opts.csv);
+  if (errors.length) throw new Error(errors[0]!.message);
+  if (!headers.includes(opts.toColumn)) throw new Error("Choose which column holds the email address.");
+  if (opts.attachmentColumn && !headers.includes(opts.attachmentColumn)) throw new Error("That attachment column is not in the list.");
+  if (!rows.length) throw new Error("The list has no rows.");
+  if (rows.length > MAX_EMAILS) throw new Error(`At most ${MAX_EMAILS} emails at a time.`);
+
+  const messages: Message[] = [];
+  const blocked: Blocked[] = [];
+  const seen = new Set<string>();
+  rows.forEach((row, i) => {
+    const line = i + 2;
+    try {
+      const message: Message = {
+        to: row[opts.toColumn]!.trim(),
+        subject: fill(opts.subject, row).trim(),
+        body: fill(opts.body, row),
+        attachment: opts.attachmentColumn ? row[opts.attachmentColumn]!.trim() || null : null,
+      };
+      if (opts.attachmentColumn && !message.attachment) throw new Error("The attachment cell is empty.");
+      check(message);
+      messageHash(message); // fails if the file is missing
+      const key = JSON.stringify([message.to.toLowerCase(), message.subject]);
+      if (seen.has(key)) throw new Error("Same address and subject as an earlier row.");
+      seen.add(key);
+      messages.push(message);
+    } catch (err) {
+      blocked.push({ line, reason: (err as Error).message });
+    }
+  });
+  return { messages, blocked };
+}
+
+export const listOutbox = () => db.select().from(outbox).orderBy(asc(outbox.createdAt));
+
+export async function addDrafts(messages: Message[]) {
+  for (const m of messages) await db.insert(outbox).values({ ...m, contentHash: messageHash(m) });
+}
+
+const get = async (id: string) => (await db.select().from(outbox).where(eq(outbox.id, id)).limit(1))[0];
+
+/** Editing always removes the approval. Also how you retry after checking your Sent folder. */
+export async function editDraft(id: string, patch: Partial<Message>) {
+  const row = await get(id);
+  if (!row) throw new Error("That email no longer exists.");
+  if (row.status === "sending" || row.status === "sent") throw new Error("That email has already gone.");
+  const m: Message = { to: row.to, subject: row.subject, body: row.body, attachment: row.attachment, ...patch };
+  check(m);
+  await db.update(outbox).set({ ...m, contentHash: messageHash(m), approvedHash: null, status: "draft", error: null }).where(eq(outbox.id, id));
+}
+
+/** `seen` is the hash that was on screen, so you can't approve something that changed meanwhile. */
+export async function approve(items: { id: string; contentHash: string }[]) {
+  for (const { id, contentHash } of items) {
+    const row = await get(id);
+    if (!row || row.status !== "draft") continue;
+    if (row.contentHash !== contentHash || messageHash(row) !== contentHash) {
+      await db.update(outbox).set({ error: "This changed after you saw it. Save it again, then approve." }).where(eq(outbox.id, id));
+      continue;
+    }
+    await db.update(outbox).set({ status: "approved", approvedHash: contentHash, error: null }).where(eq(outbox.id, id));
+  }
+}
+
+export async function removeDraft(id: string) {
+  await db.delete(outbox).where(and(eq(outbox.id, id), ne(outbox.status, "sending")));
+}
+
+const state = globalThis as typeof globalThis & { __doneonceSending?: boolean };
+
+/** Send every approved email, one at a time, never twice. */
+export async function sendApproved(ids?: string[]) {
+  if (state.__doneonceSending) throw new Error("Already sending. Wait for it to finish.");
+  state.__doneonceSending = true;
+  try {
+    const settings = mailSettings();
+    const transport = transportFor(settings);
+    // A wrong password or unreachable server stops here, with nothing sent.
+    await transport.verify();
+
+    const where = ids ? and(eq(outbox.status, "approved"), inArray(outbox.id, ids)) : eq(outbox.status, "approved");
+    const queue = await db.select().from(outbox).where(where).orderBy(asc(outbox.createdAt));
+    let sent = 0;
+    for (const row of queue) {
+      const claimed = await db.update(outbox).set({ status: "sending" }).where(and(eq(outbox.id, row.id), eq(outbox.status, "approved"))).returning();
+      const m = claimed[0];
+      if (!m) continue;
+      let content: Buffer | null = null;
+      try {
+        content = m.attachment ? fileBytes(m.attachment) : null;
+        if (messageHash(m) !== m.approvedHash) throw new Error("changed");
+      } catch {
+        await db.update(outbox).set({ status: "draft", approvedHash: null, error: "The attachment changed after approval. Review it again." }).where(eq(outbox.id, m.id));
+        continue;
+      }
+      try {
+        await transport.sendMail({
+          from: { name: settings.fromName, address: settings.fromAddress },
+          to: { name: "", address: m.to },
+          subject: m.subject,
+          text: m.body,
+          attachments: content ? [{ filename: m.attachment!, content }] : [],
+        });
+        sent++;
+        await db.update(outbox).set({ status: "sent", sentAt: new Date(), error: null }).where(eq(outbox.id, m.id));
+      } catch (err) {
+        const failed = definitelyNotSent(err);
+        await db
+          .update(outbox)
+          .set({
+            status: failed ? "failed" : "uncertain",
+            error: failed ? (err as Error).message : "The connection dropped while sending. Check your Sent folder before trying again.",
+          })
+          .where(eq(outbox.id, m.id));
+      }
+    }
+    return { sent, total: queue.length };
+  } finally {
+    state.__doneonceSending = false;
+  }
+}
+
+/** If the app closed mid-send we cannot know whether it went. */
+export async function recoverOutbox() {
+  await db
+    .update(outbox)
+    .set({ status: "uncertain", error: "DoneOnce closed while sending this. Check your Sent folder before trying again." })
+    .where(eq(outbox.status, "sending"));
+}

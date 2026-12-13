@@ -124,3 +124,19 @@ export const mailboxMessages = sqliteTable("mailbox_messages", {
   createdAt: now("created_at"),
   sentAt: time("sent_at"),
 });
+
+/** Real email. Every row is approved on its exact content before it can be sent. */
+export const outbox = sqliteTable("outbox", {
+  id: id(),
+  reviewId: text("review_id").unique(), // set when it came from the review inbox, so it is queued once
+  to: text("to").notNull(),
+  subject: text("subject").notNull(),
+  body: text("body").notNull(),
+  attachment: text("attachment"),
+  status: text("status").notNull().default("draft"), // draft | approved | sending | sent | failed | uncertain
+  contentHash: text("content_hash").notNull(),
+  approvedHash: text("approved_hash"),
+  error: text("error"),
+  createdAt: now("created_at"),
+  sentAt: time("sent_at"),
+});

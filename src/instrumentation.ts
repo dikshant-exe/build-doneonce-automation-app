@@ -4,4 +4,6 @@ export async function register() {
   const { migrate } = await import("drizzle-orm/libsql/migrator");
   const { db } = await import("@/db");
   await migrate(db, { migrationsFolder: "drizzle" });
+  const { recoverOutbox } = await import("@/lib/email/outbox");
+  await recoverOutbox();
 }

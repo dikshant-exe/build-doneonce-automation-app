@@ -1,0 +1,24 @@
+import { existsSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import { dataDir } from "@/lib/paths";
+
+/** Files you uploaded to use as attachments. Names are matched exactly. */
+export function userFile(name: string): string | null {
+  if (!name || name !== basename(name) || name.startsWith(".")) return null;
+  const path = join(dataDir("files"), name);
+  return existsSync(path) && statSync(path).isFile() ? path : null;
+}
+
+export function listUserFiles() {
+  const dir = dataDir("files");
+  return readdirSync(dir)
+    .filter((n) => !n.startsWith("."))
+    .map((name) => ({ name, bytes: statSync(join(dir, name)).size }));
+}
+
+export function saveUserFile(name: string, bytes: Uint8Array) {
+  const safe = basename(name.replaceAll("\\", "/")).replace(/[<>:"|?*\u0000-\u001f]/g, "_").replace(/^\.+/, "");
+  if (!safe) throw new Error("That file has no usable name.");
+  writeFileSync(join(dataDir("files"), safe), bytes);
+  return safe;
+}

@@ -7,3 +7,5 @@ data/
 next-env.d.ts
 *.log
 *.tsbuildinfo
+build/
+release/

@@ -1,5 +1,6 @@
 import type { Locator, Page } from "playwright";
 import type { WorkflowSpec, WorkflowStep, Locator as SpecLocator } from "@/lib/workflow/schema";
+import { userFile } from "@/lib/files";
 import { resolveBindings, substituteSafe, type Transform } from "@/lib/runtime/template";
 
 /**
@@ -267,6 +268,26 @@ export async function executeStep(step: WorkflowStep, ctx: ExecContext): Promise
       await page.goto(url, { waitUntil: "domcontentloaded", timeout: step.timeoutMs });
       await expectCondition(page, step.expected);
       return { output: { url: page.url() }, evidence: { ...evidence, opened: page.url() } };
+    }
+
+    case "press": {
+      const match = await firstMatch(page, step.locators, { visible: true });
+      if (!match) throw new StepError({ code: "locator-not-found", message: `Could not find the field for "${step.label}".`, evidence: await captureEvidence(page) });
+      await match.locator.press("Enter", { timeout: step.timeoutMs });
+      await page.waitForLoadState("domcontentloaded").catch(() => undefined);
+      await expectCondition(page, step.expected);
+      return { output: { pressed: "Enter" }, evidence: { ...evidence, locator: match.used } };
+    }
+
+    case "upload": {
+      const { value, missing } = boundValue(step, inputs);
+      if (missing.length) throw new StepError({ code: "missing-input", message: `No file chosen for ${missing.join(", ")}.` });
+      const file = userFile(value);
+      if (!file) throw new StepError({ code: "missing-attachment", message: `"${value}" is not in your DoneOnce Files.`, hint: "Upload it on the Email page, then use its exact name." });
+      const match = await firstMatch(page, step.locators);
+      if (!match) throw new StepError({ code: "locator-not-found", message: `Could not find the file field for "${step.label}".`, evidence: await captureEvidence(page) });
+      await match.locator.setInputFiles(file, { timeout: step.timeoutMs });
+      return { output: { file: value }, evidence: { ...evidence, file: value } };
     }
 
     case "click":

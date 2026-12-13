@@ -144,11 +144,10 @@ export default function CockpitPage({ params }: { params: Promise<{ id: string }
   })();
 
   return (
-    <main className="space-y-6 pt-8">
+    <main className="space-y-6 pt-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="eyebrow">Run cockpit</p>
-          <h1 className="mt-2 text-2xl font-black tracking-tight">
+          <h1 className="mt-2 text-2xl font-semibold">
             {run.mode === "batch" ? `Batch · ${run.csvName ?? "import.csv"}` : "Single run"}
             <span className="ml-3 align-middle text-sm font-semibold text-[var(--ink-soft)]">{workflow?.name}</span>
           </h1>
@@ -170,11 +169,11 @@ export default function CockpitPage({ params }: { params: Promise<{ id: string }
         </div>
       </div>
 
-      {error && <p className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
+      {error && <p className="rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
 
       {execution.interrupted && (
-        <div className="rounded-lg border border-orange-400 bg-orange-50 px-4 py-3 text-sm text-orange-950">
-          <p className="font-bold">This run was interrupted</p>
+        <div className="rounded-md border border-orange-400 bg-orange-50 px-4 py-3 text-sm text-orange-950">
+          <p className="font-medium">This run was interrupted</p>
           <p className="mt-1">
             The execution service is no longer holding this run. Completed steps are persisted and will not replay; resume continues from the
             first unfinished step.
@@ -186,8 +185,8 @@ export default function CockpitPage({ params }: { params: Promise<{ id: string }
       )}
 
       {repairStep && (
-        <div className="rounded-lg border border-amber-400 bg-amber-50 p-4">
-          <p className="text-sm font-bold text-amber-950">Page changed — a target could not be found</p>
+        <div className="rounded-md border border-amber-400 bg-amber-50 p-4">
+          <p className="text-sm font-medium text-amber-950">Page changed — a target could not be found</p>
           <p className="mt-1 text-sm text-amber-950">{repairStep.error?.message}</p>
           {repairStep.error?.hint && <p className="mt-1 text-xs text-amber-900">{repairStep.error.hint}</p>}
           <div className="mt-3 flex flex-wrap gap-2">
@@ -216,15 +215,15 @@ export default function CockpitPage({ params }: { params: Promise<{ id: string }
       )}
 
       {run.status === "awaiting-review" && (
-        <div className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-950">
-          Execution finished. <Link href="/inbox" className="font-bold underline">Open the review inbox</Link> to inspect, edit and approve each
+        <div className="rounded-md border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-950">
+          Execution finished. <Link href="/inbox" className="font-medium underline">Open the review inbox</Link> to inspect, edit and approve each
           prepared result.
         </div>
       )}
 
       {run.error && run.status !== "running" && (
-        <div className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900">
-          <p className="font-bold">{run.error.code}</p>
+        <div className="rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900">
+          <p className="font-medium">{run.error.code}</p>
           <p className="mt-1">{run.error.message}</p>
           {run.error.hint && <p className="mt-1 text-xs">{run.error.hint}</p>}
         </div>
@@ -238,7 +237,7 @@ export default function CockpitPage({ params }: { params: Promise<{ id: string }
             right={
               <div className="flex flex-wrap gap-1.5">
                 {Object.entries(counts).map(([k, v]) => (
-                  <span key={k} className="rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-bold uppercase text-stone-700">
+                  <span key={k} className="rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-medium text-stone-700">
                     {k}: {v}
                   </span>
                 ))}
@@ -247,7 +246,7 @@ export default function CockpitPage({ params }: { params: Promise<{ id: string }
           />
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="bg-stone-50 text-left text-xs uppercase tracking-wide text-[var(--ink-soft)]">
+              <thead className="bg-stone-50 text-left text-xs text-[var(--ink-soft)]">
                 <tr>
                   <th className="px-4 py-2">Row</th>
                   <th className="px-4 py-2">Key</th>
@@ -310,12 +309,12 @@ export default function CockpitPage({ params }: { params: Promise<{ id: string }
               return (
                 <li key={s.id} className={`border-l-2 px-5 py-4 ${STEP_TONE[s.status] ?? "border-[var(--line)] bg-white"}`}>
                   <div className="flex flex-wrap items-center gap-3">
-                    <span className="text-[11px] font-black tabular-nums text-[var(--ink-soft)]">{i + 1}</span>
-                    <span className="rounded bg-white/70 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide">{s.actionKind}</span>
+                    <span className="text-[11px] font-semibold tabular-nums text-[var(--ink-soft)]">{i + 1}</span>
+                    <span className="rounded bg-white/70 px-2 py-0.5 text-[10px] font-medium">{s.actionKind}</span>
                     <span className="flex-1 text-sm font-semibold">{s.stepId}</span>
                     <StatusChip status={s.status} />
                     {dur && <span className="tnum text-xs text-[var(--ink-soft)]">{dur}</span>}
-                    {s.attempts > 1 && <span className="text-[11px] font-bold text-[var(--ink-soft)]">attempt {s.attempts}</span>}
+                    {s.attempts > 1 && <span className="text-[11px] font-medium text-[var(--ink-soft)]">attempt {s.attempts}</span>}
                   </div>
                   {s.error && (
                     <div className="mt-2 rounded border border-red-200 bg-white px-3 py-2">
@@ -325,7 +324,7 @@ export default function CockpitPage({ params }: { params: Promise<{ id: string }
                   )}
                   {s.output && Object.keys(s.output).length > 0 && (
                     <div className="mt-2 rounded border border-[var(--line)] bg-white px-3 py-2">
-                      <p className="text-[10px] font-bold uppercase tracking-wide text-[var(--ink-soft)]">Output</p>
+                      <p className="text-[10px] font-medium text-[var(--ink-soft)]">Output</p>
                       <pre className="mt-1 overflow-x-auto whitespace-pre-wrap font-mono text-[11px] text-[var(--ink)]">
                         {JSON.stringify(s.output, null, 1)}
                       </pre>
@@ -352,7 +351,7 @@ export default function CockpitPage({ params }: { params: Promise<{ id: string }
             <div className="space-y-3 p-5">
               {reviews.length === 0 && <p className="text-sm text-[var(--ink-soft)]">No outputs yet.</p>}
               {reviews.map((r) => (
-                <div key={r.id} className="rounded-lg border border-[var(--line)] bg-white p-3">
+                <div key={r.id} className="rounded-md border border-[var(--line)] bg-white p-3">
                   <div className="flex items-center justify-between gap-2">
                     <StatusChip status={r.status} />
                     <Link href={`/inbox?item=${r.id}`} className="text-xs font-semibold text-[var(--accent)] hover:underline">
@@ -363,7 +362,7 @@ export default function CockpitPage({ params }: { params: Promise<{ id: string }
                   <p className="truncate font-mono text-[11px] text-[var(--ink-soft)]">{(r.payload.subject as string) ?? ""}</p>
                   {r.payload.attachments ? (
                     <p className="mt-1 text-[11px] text-[var(--ink-soft)]">
-                      📎 {Array.isArray(r.payload.attachments) ? (r.payload.attachments as { label?: string; id?: string }[]).map((a) => a.label ?? a.id).join(", ") : "—"}
+                      {Array.isArray(r.payload.attachments) ? (r.payload.attachments as { label?: string; id?: string }[]).map((a) => a.label ?? a.id).join(", ") : "—"}
                     </p>
                   ) : null}
                 </div>

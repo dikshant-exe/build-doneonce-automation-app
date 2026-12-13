@@ -11,12 +11,17 @@
     "test:e2e": "tsx --test --test-concurrency=1 tests/e2e.test.ts",
     "test:extension": "tsx --test tests/extension.test.ts",
     "db:generate": "drizzle-kit generate",
-    "setup": "playwright install chromium"
+    "setup": "playwright install chromium",
+    "test:all": "node scripts/test-all.mjs",
+    "desktop:prepare": "next build && node scripts/prepare-desktop.mjs",
+    "desktop": "npm run desktop:prepare && electron .",
+    "desktop:dist": "npm run desktop:prepare && electron-builder --publish never"
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",
     "drizzle-orm": "0.45.2",
     "next": "16.4.6",
+    "nodemailer": "^10.6.6",
     "playwright": "^1.63.0",
     "react": "19.2.6",
     "react-dom": "19.2.6",
@@ -24,16 +29,89 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "4.1.17",
+    "@types/mailparser": "^3.9.0",
     "@types/node": "22.19.15",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
+    "@types/smtp-server": "^3.5.13",
     "drizzle-kit": "0.31.10",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
     "eslint": "9.39.4",
     "eslint-config-next": "16.4.6",
+    "mailparser": "^3.15.4",
     "postcss": "8.5.23",
+    "smtp-server": "^3.21.11",
     "tailwindcss": "4.1.17",
     "tsx": "^4.23.15",
     "typescript": "5.9.3"
   },
-  "version": "0.1.0"
+  "version": "0.2.0",
+  "description": "Show a browser task once, then repeat it for a whole list. Runs on your computer.",
+  "author": "dikshant-exe",
+  "main": "electron/main.cjs",
+  "build": {
+    "appId": "io.github.dikshant-exe.doneonce",
+    "productName": "DoneOnce",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "electron/**",
+      "package.json",
+      "!node_modules/**"
+    ],
+    "extraResources": [
+      {
+        "from": "build/server",
+        "to": "server",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "build/server/node_modules",
+        "to": "server/node_modules",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "build/server/.next/node_modules",
+        "to": "server/.next/node_modules",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "npmRebuild": false,
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "artifactName": "DoneOnce-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "DoneOnce-Portable-${version}.${ext}"
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "identity": null,
+      "category": "public.app-category.productivity",
+      "artifactName": "DoneOnce-${version}-mac-${arch}.${ext}"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Utility",
+      "artifactName": "DoneOnce-${version}-linux-${arch}.${ext}"
+    }
+  }
 }

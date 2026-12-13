@@ -1,7 +1,7 @@
 # Architecture
 
 ```
-in-app recorder ─┐
+in-app recorders ┐
                  ├─ typed events ─> compiler ─> workflow spec ─> runner ─> Chromium
 Chrome extension ┘   (sanitised)                 (versioned)       │
                                                       SQLite <─────┴─> review inbox
@@ -20,9 +20,15 @@ Chrome extension ┘   (sanitised)                 (versioned)       │
 ## Decisions
 
 - **One Next.js process** serves the UI, the API, the sample portal and the runner.
-- **Recorder and runner do not share a browser session.** You demonstrate in your own
-  browser; the runner opens a clean headless Chromium. So sites that need a login are
-  not supported.
+- **Desktop app.** Electron starts the same server on `127.0.0.1:47821` and shows it in a window.
+  Data lives in the operating system's app-data folder.
+- **Real websites** are recorded and run in one saved browser profile (your installed Chrome or
+  Edge), so a sign-in carries over. The sample portal uses a clean browser.
+- **Approval on real websites.** A step that looks like save, send, pay or delete stops until you
+  approve it with the exact values shown.
+- **Email** is a separate outbox. Approval covers address, text and file contents. A send that
+  might have happened is marked uncertain and never retried alone.
+- **AI** receives names only and returns schema-checked text. Nothing it returns is run.
 - **SQLite** through libSQL. Tables are created by migrations at server start.
 - **Record links follow the data.** If a clicked link contained an email or file
   identifier you later entered, the step looks for the link matching each row's value.
@@ -40,4 +46,4 @@ Chrome extension ┘   (sanitised)                 (versioned)       │
 The server listens on `127.0.0.1` and rejects other Host names. Browser writes must come
 from the app's own origin. Other clients need `DONEONCE_TOKEN`. The extension proves
 pairing with a per-session code. Any program already running as you on this computer can
-read the database file; DoneOnce does not defend against that.
+read the database, the settings file and the browser profile; DoneOnce does not defend against that.

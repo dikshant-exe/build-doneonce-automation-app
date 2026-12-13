@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { closeProfile, profileOwner } from "@/lib/browser";
 import { controlRecording, getRecording, removeEvent } from "@/lib/store";
 import { jsonError, messageOf } from "@/lib/api";
 
@@ -38,6 +39,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     const allowed = ["start", "pause", "resume", "stop", "discard"];
     if (!body.action || !allowed.includes(body.action)) {
       return jsonError(`action must be one of ${allowed.join(", ")}`);
+    }
+    if (body.action === "stop" || body.action === "discard") {
+      // Give the page a moment to deliver its last action, then close it.
+      if (profileOwner() === "teaching") await new Promise((r) => setTimeout(r, 800));
+      await closeProfile("teaching");
     }
     const rec = await controlRecording(id, body.action as "start");
     return NextResponse.json({ id: rec.id, status: rec.status, events: rec.events ?? [] });

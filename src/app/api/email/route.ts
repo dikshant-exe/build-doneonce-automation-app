@@ -1,0 +1,35 @@
+import { NextResponse } from "next/server";
+import { addDrafts, approve, compose, editDraft, listOutbox, removeDraft, sendApproved } from "@/lib/email/outbox";
+import { jsonError, messageOf } from "@/lib/api";
+
+export const dynamic = "force-dynamic";
+
+export async function GET() {
+  return NextResponse.json({ messages: await listOutbox() });
+}
+
+export async function POST(req: Request) {
+  const body = await req.json().catch(() => null);
+  if (!body) return jsonError("Invalid JSON body");
+  try {
+    if (body.action === "compose") {
+      const { messages, blocked } = compose({
+        csv: String(body.csv ?? ""),
+        toColumn: String(body.toColumn ?? ""),
+        subject: String(body.subject ?? ""),
+        body: String(body.body ?? ""),
+        attachmentColumn: body.attachmentColumn ? String(body.attachmentColumn) : undefined,
+      });
+      await addDrafts(messages);
+      return NextResponse.json({ added: messages.length, blocked });
+    }
+    if (body.action === "edit") await editDraft(String(body.id), { to: String(body.to).trim(), subject: String(body.subject), body: String(body.body) });
+    else if (body.action === "approve") await approve(Array.isArray(body.items) ? body.items : []);
+    else if (body.action === "remove") await removeDraft(String(body.id));
+    else if (body.action === "send") return NextResponse.json(await sendApproved());
+    else return jsonError("Unknown action");
+    return NextResponse.json({ messages: await listOutbox() });
+  } catch (err) {
+    return jsonError(messageOf(err));
+  }
+}

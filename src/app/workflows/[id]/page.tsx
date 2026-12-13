@@ -3,6 +3,7 @@
 import { use, useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Panel, PanelHead, StatusChip, Btn, inputCls } from "@/components/ui";
+import AiHelp from "@/components/AiHelp";
 import type { WorkflowSpec, WorkflowStep, Locator } from "@/lib/workflow/schema";
 
 const KIND_TONE: Record<string, string> = {
@@ -139,6 +140,7 @@ export default function StudioPage({ params }: { params: Promise<{ id: string }>
         evidence: { note: "Added manually by you. This action was not observed during teaching." },
         recovery: "pause-for-repair",
         excluded: false,
+        approval: false,
       };
       // Insert after the selected step, but never after the draft or review.
       const at = s.steps.findIndex((x) => x.id === selected);
@@ -162,16 +164,15 @@ export default function StudioPage({ params }: { params: Promise<{ id: string }>
   const unresolvedLocators = spec.steps.filter((s) => s.locators.length === 0 && ["click", "fill", "select", "draft"].includes(s.kind));
 
   return (
-    <main className="space-y-6 pt-8">
+    <main className="space-y-6 pt-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="eyebrow">Workflow studio · v{spec.version}</p>
-          <h1 className="mt-2 text-3xl font-black tracking-tight">{spec.name}</h1>
+          <h1 className="mt-2 text-2xl font-semibold">{spec.name}</h1>
           <p className="mt-1 max-w-2xl text-sm text-[var(--ink-soft)]">{spec.description}</p>
           <div className="mt-3 flex flex-wrap gap-2 text-xs">
-            <span className="rounded-full bg-white px-2.5 py-1 font-semibold shadow-sm">{spec.steps.filter((s) => !s.excluded).length} active steps</span>
-            <span className="rounded-full bg-white px-2.5 py-1 font-semibold shadow-sm">{spec.inputs.length} parameters</span>
-            <span className="rounded-full bg-white px-2.5 py-1 font-semibold shadow-sm">Origins: {spec.allowedOrigins.map((o) => new URL(o).host + new URL(o).pathname).join(", ")}</span>
+            <span className="rounded-full bg-white px-2.5 py-1 font-semibold">{spec.steps.filter((s) => !s.excluded).length} active steps</span>
+            <span className="rounded-full bg-white px-2.5 py-1 font-semibold">{spec.inputs.length} parameters</span>
+            <span className="rounded-full bg-white px-2.5 py-1 font-semibold">Origins: {spec.allowedOrigins.map((o) => new URL(o).host + new URL(o).pathname).join(", ")}</span>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -182,14 +183,16 @@ export default function StudioPage({ params }: { params: Promise<{ id: string }>
       </div>
 
       {(message || error) && (
-        <p className={`rounded-lg border px-4 py-3 text-sm ${error ? "border-red-300 bg-red-50 text-red-800" : "border-emerald-300 bg-emerald-50 text-emerald-800"}`}>
+        <p className={`rounded-md border px-4 py-3 text-sm ${error ? "border-red-300 bg-red-50 text-red-800" : "border-emerald-300 bg-emerald-50 text-emerald-800"}`}>
           {error || message}
         </p>
       )}
 
+      <AiHelp workflowId={id} onUse={(name, description) => update((s) => { s.name = name; s.description = description; })} />
+
       {(ambiguous.length > 0 || unresolvedLocators.length > 0) && (
-        <div className="rounded-lg border border-amber-400 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-          <p className="font-bold">Needs review before execution</p>
+        <div className="rounded-md border border-amber-400 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+          <p className="font-medium">Needs review before execution</p>
           <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs">
             {ambiguous.map((s) => (
               <li key={s.id}>
@@ -207,7 +210,7 @@ export default function StudioPage({ params }: { params: Promise<{ id: string }>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_420px]">
         <div className="space-y-4">
-          <div className="flex gap-1 rounded-lg border border-[var(--line)] bg-white p-1">
+          <div className="flex gap-1 rounded-md border border-[var(--line)] bg-white p-1">
             {(["steps", "inputs", "policy"] as const).map((t) => (
               <button
                 key={t}
@@ -225,18 +228,18 @@ export default function StudioPage({ params }: { params: Promise<{ id: string }>
                 <li key={s.id}>
                   <button
                     onClick={() => setSelected(s.id)}
-                    className={`flex w-full items-center gap-3 rounded-xl border px-4 py-3 text-left transition ${
-                      selected === s.id ? "border-[var(--accent)] bg-white shadow-sm" : "border-[var(--line)] bg-white/70 hover:bg-white"
+                    className={`flex w-full items-center gap-3 rounded-md border px-4 py-3 text-left transition ${
+                      selected === s.id ? "border-[var(--accent)] bg-white" : "border-[var(--line)] bg-white/70 hover:bg-white"
                     } ${s.excluded ? "opacity-55" : ""}`}
                   >
-                    <span className="w-6 text-center text-[11px] font-black tabular-nums text-[var(--ink-soft)]">{i + 1}</span>
-                    <span className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${KIND_TONE[s.kind] ?? "bg-stone-100 text-stone-700"}`}>
+                    <span className="w-6 text-center text-[11px] font-semibold tabular-nums text-[var(--ink-soft)]">{i + 1}</span>
+                    <span className={`rounded px-2 py-0.5 text-[10px] font-medium ${KIND_TONE[s.kind] ?? "bg-stone-100 text-stone-700"}`}>
                       {s.kind}
                     </span>
                     <span className="min-w-0 flex-1 truncate text-sm font-semibold">{s.label}</span>
-                    {s.ambiguity && !s.ambiguity.resolved && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">ambiguous</span>}
-                    {s.excluded && <span className="rounded bg-stone-200 px-1.5 py-0.5 text-[10px] font-bold text-stone-600">excluded</span>}
-                    <span className={`text-[10px] font-bold uppercase ${SIDE_EFFECT_TONE[s.sideEffect]}`}>{s.sideEffect}</span>
+                    {s.ambiguity && !s.ambiguity.resolved && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-900">ambiguous</span>}
+                    {s.excluded && <span className="rounded bg-stone-200 px-1.5 py-0.5 text-[10px] font-medium text-stone-600">excluded</span>}
+                    <span className={`text-[10px] font-medium ${SIDE_EFFECT_TONE[s.sideEffect]}`}>{s.sideEffect}</span>
                     <span className="flex gap-1">
                       <span
                         role="button"
@@ -274,19 +277,19 @@ export default function StudioPage({ params }: { params: Promise<{ id: string }>
                   <li key={inp.id} className="px-5 py-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <p className="text-sm font-bold">{inp.label}</p>
+                        <p className="text-sm font-medium">{inp.label}</p>
                         <p className="text-xs text-[var(--ink-soft)]">
                           id <code className="rounded bg-stone-100 px-1">{inp.id}</code> · type {inp.type} · {inp.required ? "required" : "optional"}
                         </p>
                       </div>
                       <div className="flex gap-2">
-                        {inp.runtimeSupplied && <span className="rounded bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-900">runtime value</span>}
-                        <span className="rounded bg-stone-100 px-2 py-0.5 text-[10px] font-bold uppercase text-stone-600">inferred</span>
+                        {inp.runtimeSupplied && <span className="rounded bg-amber-100 px-2 py-0.5 text-[10px] font-medium text-amber-900">runtime value</span>}
+                        <span className="rounded bg-stone-100 px-2 py-0.5 text-[10px] font-medium text-stone-600">inferred</span>
                       </div>
                     </div>
                     {inp.example && (
                       <p className="mt-2 rounded border border-dashed border-[var(--line)] bg-white px-3 py-2 text-xs">
-                        <span className="font-bold text-[var(--ink-soft)]">Observed example:</span> <span className="font-mono">{inp.example.slice(0, 120)}</span>
+                        <span className="font-medium text-[var(--ink-soft)]">Observed example:</span> <span className="font-mono">{inp.example.slice(0, 120)}</span>
                       </p>
                     )}
                     {inp.help && <p className="mt-1.5 text-xs text-[var(--ink-soft)]">{inp.help}</p>}
@@ -373,22 +376,22 @@ export default function StudioPage({ params }: { params: Promise<{ id: string }>
               />
               <div className="space-y-4 p-5">
                 <label className="block">
-                  <span className="text-xs font-bold uppercase tracking-wide text-[var(--ink-soft)]">Label</span>
+                  <span className="text-xs font-medium text-[var(--ink-soft)]">Label</span>
                   <input className={`${inputCls} mt-1`} value={step.label} onChange={(e) => patchStep(step.id, (s) => { s.label = e.target.value; })} />
                 </label>
 
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-wide text-[var(--ink-soft)]">Action type</p>
+                  <p className="text-xs font-medium text-[var(--ink-soft)]">Action type</p>
                   <p className="mt-1 rounded border border-[var(--line)] bg-white px-3 py-2 text-sm font-semibold">{step.kind}</p>
                 </div>
 
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-wide text-[var(--ink-soft)]">Target locators (tried by weight)</p>
+                  <p className="text-xs font-medium text-[var(--ink-soft)]">Target locators (tried by weight)</p>
                   <ul className="mt-1 space-y-1.5">
                     {step.locators.map((l, i) => (
                       <li key={i} className="rounded border border-[var(--line)] bg-white px-3 py-2">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-bold uppercase text-[var(--accent)]">{l.strategy}</span>
+                          <span className="text-xs font-medium text-[var(--accent)]">{l.strategy}</span>
                           <span className="text-[10px] text-[var(--ink-soft)]">weight {l.weight}</span>
                         </div>
                         <input
@@ -404,7 +407,7 @@ export default function StudioPage({ params }: { params: Promise<{ id: string }>
                 </div>
 
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-wide text-[var(--ink-soft)]">Bindings</p>
+                  <p className="text-xs font-medium text-[var(--ink-soft)]">Bindings</p>
                   <ul className="mt-1 space-y-1 text-xs">
                     {step.bindings.length === 0 && <li className="text-[var(--ink-soft)]">No parameters bound to this step.</li>}
                     {step.bindings.map((b, i) => (
@@ -417,15 +420,15 @@ export default function StudioPage({ params }: { params: Promise<{ id: string }>
 
                 <div className="grid grid-cols-2 gap-3 text-xs">
                   <label className="block">
-                    <span className="font-bold uppercase tracking-wide text-[var(--ink-soft)]">Timeout (ms)</span>
+                    <span className="font-medium text-[var(--ink-soft)]">Timeout (ms)</span>
                     <input type="number" className={`${inputCls} mt-1`} value={step.timeoutMs} onChange={(e) => patchStep(step.id, (s) => { s.timeoutMs = Number(e.target.value); })} />
                   </label>
                   <label className="block">
-                    <span className="font-bold uppercase tracking-wide text-[var(--ink-soft)]">Retries</span>
+                    <span className="font-medium text-[var(--ink-soft)]">Retries</span>
                     <input type="number" className={`${inputCls} mt-1`} value={step.retries.max} min={0} max={5} onChange={(e) => patchStep(step.id, (s) => { s.retries.max = Number(e.target.value); })} />
                   </label>
                   <label className="block">
-                    <span className="font-bold uppercase tracking-wide text-[var(--ink-soft)]">Classify</span>
+                    <span className="font-medium text-[var(--ink-soft)]">Classify</span>
                     <select className={`${inputCls} mt-1`} value={step.retries.classify} onChange={(e) => patchStep(step.id, (s) => { s.retries.classify = e.target.value as "read"; })}>
                       <option value="read">read (safe to retry)</option>
                       <option value="local">local (recompute)</option>
@@ -433,7 +436,7 @@ export default function StudioPage({ params }: { params: Promise<{ id: string }>
                     </select>
                   </label>
                   <label className="block">
-                    <span className="font-bold uppercase tracking-wide text-[var(--ink-soft)]">Recovery</span>
+                    <span className="font-medium text-[var(--ink-soft)]">Recovery</span>
                     <select className={`${inputCls} mt-1`} value={step.recovery} onChange={(e) => patchStep(step.id, (s) => { s.recovery = e.target.value as "fail"; })}>
                       <option value="fail">fail</option>
                       <option value="skip">skip</option>
@@ -443,7 +446,7 @@ export default function StudioPage({ params }: { params: Promise<{ id: string }>
                 </div>
 
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-wide text-[var(--ink-soft)]">Expected observable result</p>
+                  <p className="text-xs font-medium text-[var(--ink-soft)]">Expected observable result</p>
                   <div className="mt-1 flex gap-2">
                     <select
                       className={`${inputCls} w-32`}
@@ -460,7 +463,7 @@ export default function StudioPage({ params }: { params: Promise<{ id: string }>
 
                 {step.evidence && (
                   <div className="rounded border border-[var(--line)] bg-stone-50 p-3">
-                    <p className="text-[11px] font-bold uppercase tracking-wide text-[var(--ink-soft)]">Observed during teaching</p>
+                    <p className="text-[11px] font-medium text-[var(--ink-soft)]">Observed during teaching</p>
                     <ul className="mt-1 space-y-0.5 text-xs text-[var(--ink-soft)]">
                       {step.evidence.url && <li>page: {step.evidence.url}</li>}
                       {step.evidence.observedAt && <li>at: {new Date(step.evidence.observedAt).toLocaleTimeString()}</li>}
@@ -473,7 +476,7 @@ export default function StudioPage({ params }: { params: Promise<{ id: string }>
 
                 {step.ambiguity && (
                   <div className={`rounded border p-3 ${step.ambiguity.resolved ? "border-emerald-300 bg-emerald-50" : "border-amber-400 bg-amber-50"}`}>
-                    <p className="text-[11px] font-bold uppercase tracking-wide">Ambiguity {step.ambiguity.resolved ? "(reviewed)" : "(unresolved)"}</p>
+                    <p className="text-[11px] font-medium">Ambiguity {step.ambiguity.resolved ? "(reviewed)" : "(unresolved)"}</p>
                     <p className="mt-1 text-xs">{step.ambiguity.reason}</p>
                     <ul className="mt-1 list-disc pl-4 text-xs text-[var(--ink-soft)]">
                       {step.ambiguity.options.map((o) => <li key={o}>{o}</li>)}
@@ -514,7 +517,7 @@ export default function StudioPage({ params }: { params: Promise<{ id: string }>
       <Panel>
         <div className="flex flex-wrap items-center justify-between gap-4 p-5">
           <div className="max-w-2xl">
-            <p className="text-sm font-bold">Inferred parameter mappings must be reviewed before execution</p>
+            <p className="text-sm font-medium">Inferred parameter mappings must be reviewed before execution</p>
             <p className="mt-1 text-xs text-[var(--ink-soft)]">
               Parameters were inferred from one example. Confirm they match the columns you intend to drive them from — a single demonstration
               does not reveal every business rule.
@@ -546,7 +549,7 @@ function AddStep({ onAdd }: { onAdd: (kind: WorkflowStep["kind"], target: string
 
   return (
     <form
-      className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-[var(--line)] bg-white/70 p-3"
+      className="flex flex-wrap items-center gap-2 rounded-md border border-dashed border-[var(--line)] bg-white/70 p-3"
       onSubmit={(e) => {
         e.preventDefault();
         if (!target.trim()) return;
@@ -555,7 +558,7 @@ function AddStep({ onAdd }: { onAdd: (kind: WorkflowStep["kind"], target: string
         setValue("");
       }}
     >
-      <span className="text-xs font-bold uppercase tracking-wide text-[var(--ink-soft)]">Add a step</span>
+      <span className="text-xs font-medium text-[var(--ink-soft)]">Add a step</span>
       <select aria-label="Action type" className={`${inputCls} !w-28`} value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
         {MANUAL_KINDS.map((k) => (
           <option key={k}>{k}</option>

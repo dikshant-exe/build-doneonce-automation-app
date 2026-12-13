@@ -38,7 +38,10 @@ export function inferInput(e: RecordedEvent): InferredInput {
   const hay = `${label} ${e.target?.nameAttr ?? ""} ${e.target?.placeholder ?? ""}`.toLowerCase();
   const value = e.value ?? "";
 
-  if (e.type === "select") {
+  if (e.type === "upload") {
+    return { id: "file", label: label || "File", type: "string", example: value, help: "A file name from your DoneOnce Files folder (see the Email page)." };
+  }
+  if (e.type === "select" && /attach|invoice|file|document/i.test(hay)) {
     return {
       id: "attachment",
       label: label || "Attachment",
@@ -62,8 +65,8 @@ export function inferInput(e: RecordedEvent): InferredInput {
   if (e.target?.tag === "textarea" || hay.includes("message") || hay.includes("body")) {
     return { id: "message", label: label || "Message", type: "text", example: value };
   }
-  if (e.target?.tag === "select") {
-    return { id: (e.target.nameAttr || "option").toLowerCase().replace(/[^a-z0-9]+/g, "_"), label: label || "Selection", type: "string", example: value };
+  if (e.type === "select") {
+    return { id: (e.target?.nameAttr || "option").toLowerCase().replace(/[^a-z0-9]+/g, "_"), label: label || "Selection", type: "string", example: value };
   }
   return {
     id: (label || e.target?.nameAttr || "value").toLowerCase().replace(/[^a-z0-9]+/g, "_").slice(0, 32) || "value",
@@ -74,6 +77,16 @@ export function inferInput(e: RecordedEvent): InferredInput {
 }
 
 /** Is this click the one that produces the external/local effect? */
+/** Does this action change something on a real site? Then a person approves it first. */
+function needsApproval(e: RecordedEvent): boolean {
+  const text = `${e.target?.text ?? ""} ${e.target?.name ?? ""} ${e.target?.label ?? ""}`.toLowerCase();
+  if (e.type === "press") return !/search|find|filter|log ?in|sign ?in/.test(`${text} ${e.target?.type} ${e.target?.placeholder}`.toLowerCase());
+  if (/\b(send|submit|save|pay|buy|order|delete|remove|publish|post|confirm|approve|transfer|book|apply|create|add|update|share|invite)\b/.test(text)) return true;
+  return e.target?.type === "submit" && !/search|find|filter|log ?in|sign ?in|next|continue|go\b/.test(text);
+}
+
+const isRealSite = (e: RecordedEvent) => !/^https?:\/\/(127\.0\.0\.1|localhost)(:|\/)/.test(e.url);
+
 function isDraftTrigger(e: RecordedEvent): boolean {
   const text = `${e.target?.text ?? ""} ${e.target?.name ?? ""}`.toLowerCase();
   return /\bdraft\b/.test(text) || e.target?.testId === "create-draft";
@@ -113,6 +126,17 @@ export function compileRecording(opts: {
   const inputs: WorkflowInput[] = [];
   const inputIds = new Set<string>();
   const origins = new Set<string>();
+
+  // Two different fields must not share one parameter.
+  const owners = new Map<string, string>();
+  const uniqueInput = (e: RecordedEvent) => {
+    const base = inferInput(e);
+    const key = JSON.stringify(fieldKey(e));
+    let id = base.id;
+    for (let n = 2; owners.has(id) && owners.get(id) !== key; n++) id = `${base.id}_${n}`;
+    owners.set(id, key);
+    return { ...base, id };
+  };
 
   const pushInput = (i: InferredInput) => {
     if (inputIds.has(i.id)) return;
@@ -157,9 +181,36 @@ export function compileRecording(opts: {
         retries: { max: 1, backoffMs: 300, classify: "read" },
         expected: { kind: "url-contains", value: new URL(e.url).pathname },
         sideEffect: "read", evidence: { origin: e.origin, url: e.url, observedAt: e.ts },
-        recovery: "fail", excluded: false,
+        recovery: "fail", excluded: false, approval: false,
       });
       continue;
+    }
+
+    // On real sites a link is clicked as you clicked it, not rebuilt from its address.
+    const real = isRealSite(e);
+    if (e.type === "click" || e.type === "press") {
+      if ((real || e.type === "press") && needsApproval(e) && !isDraftTrigger(e)) {
+        addStep({
+          id: nextId(), kind: e.type, label: e.type === "press" ? `Press Enter in ${labelOf(e) || "field"}` : `Click ${(labelOf(e) || "button").slice(0, 60)}`,
+          locators: locs, bindings: [], timeoutMs: 15000,
+          retries: { max: 0, backoffMs: 0, classify: "external-write" },
+          expected: { kind: "none", value: "" }, sideEffect: "external-write",
+          evidence: { origin: e.origin, url: e.url, observedAt: e.ts, accessibleName: labelOf(e) },
+          recovery: "pause-for-repair", excluded: false, approval: true,
+        });
+        continue;
+      }
+      if (e.type === "press" || (real && !isDraftTrigger(e))) {
+        addStep({
+          id: nextId(), kind: e.type, label: e.type === "press" ? `Press Enter in ${labelOf(e) || "field"}` : `Click ${(labelOf(e) || "control").slice(0, 60)}`,
+          locators: locs.filter((l) => l.strategy !== "url"), bindings: [], timeoutMs: 15000,
+          retries: { max: 1, backoffMs: 300, classify: "read" },
+          expected: { kind: "none", value: "" }, sideEffect: "read",
+          evidence: { origin: e.origin, url: e.url, observedAt: e.ts, accessibleName: labelOf(e) },
+          recovery: "pause-for-repair", excluded: false, approval: false,
+        });
+        continue;
+      }
     }
 
     const dynamic = e.type === "click" && e.target?.href ? recordLink(e, observed) : null;
@@ -179,7 +230,7 @@ export function compileRecording(opts: {
           options: ["Follow the link matching this input"],
           resolved: false,
         },
-        recovery: "pause-for-repair", excluded: false,
+        recovery: "pause-for-repair", excluded: false, approval: false,
       });
       continue;
     }
@@ -193,13 +244,27 @@ export function compileRecording(opts: {
         retries: { max: 1, backoffMs: 300, classify: "read" },
         expected: { kind: "url-contains", value: safePath(href) },
         sideEffect: "read", evidence: { origin: e.origin, url: e.url, observedAt: e.ts, accessibleName: e.target?.name },
-        recovery: "fail", excluded: false,
+        recovery: "fail", excluded: false, approval: false,
+      });
+      continue;
+    }
+
+    if (e.type === "upload") {
+      const inf = uniqueInput(e);
+      pushInput(inf);
+      addStep({
+        id: nextId(), kind: "upload", label: `Attach a file to ${inf.label}`,
+        locators: locs, bindings: [{ value: `{{${inf.id}}}`, input: inf.id, transform: "none" }],
+        timeoutMs: 15000, retries: { max: 1, backoffMs: 200, classify: "read" },
+        expected: { kind: "none", value: "" }, sideEffect: "read",
+        evidence: { origin: e.origin, url: e.url, observedAt: e.ts, observedValue: e.value ?? "", accessibleName: labelOf(e) },
+        recovery: "pause-for-repair", excluded: false, approval: false,
       });
       continue;
     }
 
     if (e.type === "fill") {
-      const inf = inferInput(e);
+      const inf = uniqueInput(e);
       pushInput(inf);
       if (e.redacted) {
         warnings.push(`Step "${labelOf(e)}" is a sensitive field: its value was never captured. Supply it at run time.`);
@@ -214,13 +279,13 @@ export function compileRecording(opts: {
         expected: { kind: "none", value: "" },
         sideEffect: "read",
         evidence: { origin: e.origin, url: e.url, observedAt: e.ts, observedValue: e.redacted ? "[redacted]" : (e.value ?? ""), accessibleName: labelOf(e) },
-        recovery: "pause-for-repair", excluded: false,
+        recovery: "pause-for-repair", excluded: false, approval: false,
       });
       continue;
     }
 
     if (e.type === "select") {
-      const inf = inferInput(e);
+      const inf = uniqueInput(e);
       pushInput(inf);
       addStep({
         id: nextId(), kind: "select", label: `Choose ${inf.label}`,
@@ -231,7 +296,7 @@ export function compileRecording(opts: {
         expected: { kind: "value", value: e.value ?? "" },
         sideEffect: "read",
         evidence: { origin: e.origin, url: e.url, observedAt: e.ts, observedValue: e.value ?? "", accessibleName: labelOf(e) },
-        recovery: "pause-for-repair", excluded: false,
+        recovery: "pause-for-repair", excluded: false, approval: false,
       });
       continue;
     }
@@ -247,7 +312,7 @@ export function compileRecording(opts: {
         expected: { kind: "visible-text", value: "Draft saved" },
         sideEffect: "external-write",
         evidence: { origin: e.origin, url: e.url, observedAt: e.ts, accessibleName: labelOf(e), note: "Portal control marked data-action=create-draft; effect is a local simulated mailbox write." },
-        recovery: "pause-for-repair", excluded: false,
+        recovery: "pause-for-repair", excluded: false, approval: false,
       });
       continue;
     }
@@ -262,7 +327,7 @@ export function compileRecording(opts: {
         expected: { kind: "none", value: "" },
         sideEffect: "read",
         evidence: { origin: e.origin, url: e.url, observedAt: e.ts, accessibleName: labelOf(e) },
-        recovery: "pause-for-repair", excluded: false,
+        recovery: "pause-for-repair", excluded: false, approval: false,
       });
       continue;
     }
@@ -287,7 +352,7 @@ export function compileRecording(opts: {
       expected: { kind: "none", value: "" },
       sideEffect: "local-write",
       evidence: { note: "Added because the workflow review policy requires human approval before any message leaves the app." },
-      recovery: "fail", excluded: false,
+      recovery: "fail", excluded: false, approval: false,
     });
   }
 
@@ -316,7 +381,7 @@ export function compileRecording(opts: {
     steps,
     preconditions: [
       { kind: "origin-allowlist", detail: `Runner may only open: ${[...origins].join(", ")}` },
-      { kind: "session-free", detail: "No stored session, cookie or credential is used or captured." },
+      { kind: "session-free", detail: "Passwords and cookies are never recorded. Real sites use the sign-in saved in the DoneOnce browser." },
     ],
     postconditions: hasDraft
       ? [

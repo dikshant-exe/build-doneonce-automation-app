@@ -66,7 +66,19 @@ export default function TeachPage() {
     };
   }, [session?.id, poll, session]);
 
-  async function start() {
+  const [site, setSite] = useState("");
+
+  async function signIn(action: "open" | "close") {
+    setError("");
+    const res = await fetch("/api/browser", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action, url: site }),
+    });
+    if (!res.ok) setError((await res.json()).error ?? "Could not open the browser");
+  }
+
+  async function start(mode: "portal" | "browser" = "portal") {
     setBusy(true);
     setError("");
     try {
@@ -74,7 +86,7 @@ export default function TeachPage() {
       const res = await fetch("/api/recordings", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ title, startUrl: `${origin}/portal` }),
+        body: JSON.stringify({ title, mode, startUrl: mode === "browser" ? site : `${origin}/portal` }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Could not start a session");
@@ -82,7 +94,7 @@ export default function TeachPage() {
         id: data.id,
         status: "recording",
         title,
-        startUrl: data.openUrl,
+        startUrl: mode === "browser" ? null : data.openUrl,
         pairingCode: data.pairingCode,
         events: [],
       });
@@ -146,11 +158,10 @@ export default function TeachPage() {
   const portalUrl = session?.startUrl ?? `${typeof window !== "undefined" ? window.location.origin : ""}/portal`;
 
   return (
-    <main className="grid gap-6 pt-8 lg:grid-cols-[minmax(0,1fr)_360px]">
+    <main className="grid gap-6 pt-6 lg:grid-cols-[minmax(0,1fr)_360px]">
       <div className="space-y-6">
         <div>
-          <p className="eyebrow">Teaching session</p>
-          <h1 className="mt-2 text-3xl font-black tracking-tight">Show it one example</h1>
+          <h1 className="mt-2 text-2xl font-semibold">Teach a task</h1>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[var(--ink-soft)]">
             Capture supported browser actions while you perform the task once. Passwords, session cookies and authorization headers are never
             recorded; sensitive fields are masked on the page before any value leaves the browser.
@@ -167,15 +178,27 @@ export default function TeachPage() {
             {!session ? (
               <>
                 <label className="block">
-                  <span className="text-xs font-bold uppercase tracking-wide text-[var(--ink-soft)]">Session title</span>
+                  <span className="text-xs font-medium text-[var(--ink-soft)]">Session title</span>
                   <input className={`${inputCls} mt-1`} value={title} onChange={(e) => setTitle(e.target.value)} />
                 </label>
                 <div className="flex flex-wrap gap-2">
-                  <Btn onClick={start} disabled={busy}>Start recording</Btn>
+                  <Btn onClick={() => start("portal")} disabled={busy}>Start recording</Btn>
                   <Btn href="/portal" variant="ghost">Browse the portal first</Btn>
                 </div>
-                <div className="rounded-lg border border-[var(--line)] bg-amber-50/70 p-4 text-xs leading-relaxed text-amber-950">
-                  <p className="font-bold uppercase tracking-wide">Runnable local demonstration</p>
+                <div className="space-y-2 rounded-md border border-[var(--line)] p-4">
+                  <p className="text-sm font-semibold">Or record a real website</p>
+                  <input className={inputCls} aria-label="Website address" placeholder="example.com/page-where-the-task-starts" value={site} onChange={(e) => setSite(e.target.value)} />
+                  <div className="flex flex-wrap gap-2">
+                    <Btn onClick={() => start("browser")} disabled={busy || !site.trim()}>Record this website</Btn>
+                    <Btn variant="ghost" onClick={() => signIn("open")} disabled={!site.trim()}>Sign in first</Btn>
+                    <Btn variant="quiet" onClick={() => signIn("close")}>Close browser</Btn>
+                  </div>
+                  <p className="text-xs text-[var(--ink-soft)]">
+                    A Chrome or Edge window opens with its own saved profile. Sign in once, close it, then record. Passwords are never recorded.
+                  </p>
+                </div>
+                <div className="rounded-md border border-[var(--line)] bg-amber-50/70 p-4 text-xs leading-relaxed text-amber-950">
+                  <p className="font-medium">Runnable local demonstration</p>
                   <ol className="mt-2 list-decimal space-y-1 pl-4">
                     <li>Press <strong>Start recording</strong> — the indicator turns red.</li>
                     <li>Open the sample portal and pick <strong>Aurora Bakery → INV-1041 → Prepare invoice email</strong>.</li>
@@ -187,24 +210,25 @@ export default function TeachPage() {
             ) : (
               <div className="flex flex-wrap items-center gap-2">
                 {session.status === "recording" && (
-                  <span className="flex items-center gap-2 rounded-md bg-red-50 px-3 py-2 text-xs font-bold uppercase tracking-wide text-red-700">
+                  <span className="flex items-center gap-2 rounded-md bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
                     <span className="rec-dot h-2 w-2 rounded-full bg-red-600" /> Recording
                   </span>
                 )}
                 {session.status === "paused" && (
-                  <span className="rounded-md bg-amber-50 px-3 py-2 text-xs font-bold uppercase tracking-wide text-amber-800">Paused</span>
+                  <span className="rounded-md bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">Paused</span>
                 )}
                 <Btn onClick={() => control("pause")} disabled={busy || session.status !== "recording"} variant="ghost">Pause</Btn>
                 <Btn onClick={() => control("resume")} disabled={busy || session.status !== "paused"} variant="ghost">Resume</Btn>
                 <Btn onClick={() => control("stop")} disabled={busy || session.status === "stopped"} variant="danger">Stop</Btn>
-                <a
+                {session.startUrl && <a
                   href={portalUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="ml-auto rounded-md bg-[var(--accent)] px-3.5 py-2 text-sm font-semibold text-white shadow-sm hover:brightness-110"
+                  className="ml-auto rounded-md bg-[var(--accent)] px-3.5 py-2 text-sm font-semibold text-white hover:brightness-110"
                 >
                   Open portal to demonstrate ↗
-                </a>
+                </a>}
+                {!session.startUrl && <span className="ml-auto text-sm">Do the task in the DoneOnce browser window, then press Stop.</span>}
               </div>
             )}
             {error && <p className="text-sm text-red-700">{error}</p>}
@@ -222,9 +246,9 @@ export default function TeachPage() {
             ) : (
               <ol className="space-y-2">
                 {session.events.map((e, i) => (
-                  <li key={e.seq} className="rise flex items-start gap-3 rounded-lg border border-[var(--line)] bg-white px-3.5 py-2.5">
-                    <span className="mt-0.5 w-6 shrink-0 text-right text-[11px] font-black tabular-nums text-[var(--ink-soft)]">{i + 1}</span>
-                    <span className="mt-0.5 w-16 shrink-0 rounded bg-stone-100 px-1.5 py-0.5 text-center text-[10px] font-bold uppercase tracking-wide text-stone-600">
+                  <li key={e.seq} className="rise flex items-start gap-3 rounded-md border border-[var(--line)] bg-white px-3.5 py-2.5">
+                    <span className="mt-0.5 w-6 shrink-0 text-right text-[11px] font-semibold tabular-nums text-[var(--ink-soft)]">{i + 1}</span>
+                    <span className="mt-0.5 w-16 shrink-0 rounded bg-stone-100 px-1.5 py-0.5 text-center text-[10px] font-medium text-stone-600">
                       {TYPE_LABEL[e.type] ?? e.type}
                     </span>
                     <div className="min-w-0 flex-1">
@@ -235,7 +259,7 @@ export default function TeachPage() {
                       <p className="truncate text-xs text-[var(--ink-soft)]">
                         {new URL(e.url).pathname}
                         {e.redacted ? (
-                          <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-amber-900">
+                          <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-900">
                             masked · {e.redactionReason ?? "sensitive"}
                           </span>
                         ) : e.value !== undefined && e.type !== "navigate" && e.type !== "click" ? (

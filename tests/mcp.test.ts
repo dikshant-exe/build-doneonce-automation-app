@@ -1,0 +1,92 @@
+/** MCP, and importing / exporting workflows (both the API and the screen). */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+import { chromium } from "playwright";
+
+const BASE = "http://127.0.0.1:3100";
+const auth = { "content-type": "application/json", authorization: "Bearer test-token" };
+const example = readFileSync("examples/invoice-email.doneonce.json", "utf8");
+
+async function api(path: string, body?: unknown) {
+  const res = await fetch(BASE + path, { method: body === undefined ? "GET" : "POST", headers: auth, body: body === undefined ? undefined : JSON.stringify(body) });
+  return { status: res.status, json: (await res.json()) as any };
+}
+let id = 0;
+const rpc = async (method: string, params?: unknown) => (await api("/api/mcp", { jsonrpc: "2.0", id: ++id, method, params })).json;
+const tool = async (name: string, args: Record<string, unknown> = {}) => (await rpc("tools/call", { name, arguments: args })).result;
+
+describe("MCP and workflow packages", () => {
+  let workflowId = "";
+
+  it("imports a package without trusting it", async () => {
+    const pkg = JSON.parse(example);
+    pkg.workflows[0].provenance.reviewedAt = new Date().toISOString();
+    pkg.workflows[0].apiKey = "sk-should-never-be-kept";
+    const made = await api("/api/workflows", pkg);
+    assert.equal(made.status, 200, JSON.stringify(made.json));
+    workflowId = made.json.workflowIds[0];
+    const spec = (await api(`/api/workflows/${workflowId}`)).json.spec;
+    assert.ok(!spec.provenance.reviewedAt, "must be reviewed again");
+    assert.ok(!JSON.stringify(spec).includes("sk-should-never-be-kept"));
+    assert.equal((await api("/api/workflows", { workflows: [{ nonsense: true }] })).status, 422);
+  });
+
+  it("exports a package that imports again", async () => {
+    const out = await api(`/api/workflows/${workflowId}/actions`, { action: "export" });
+    assert.equal(out.status, 200, JSON.stringify(out.json));
+    assert.deepEqual([out.json.package.includes.credentials, out.json.package.includes.runData], [false, false]);
+    assert.equal((await api("/api/workflows", out.json.package)).status, 200);
+  });
+
+  it("refuses MCP without the token", async () => {
+    const res = await fetch(`${BASE}/api/mcp`, { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) });
+    assert.equal(res.status, 401);
+  });
+
+  it("answers every MCP tool, and preparing never starts a run", async () => {
+    assert.equal((await rpc("initialize")).result.serverInfo.name, "doneonce");
+    assert.equal((await rpc("tools/list")).result.tools.length, 6);
+    assert.ok((await tool("list_workflows")).content[0].text.includes(workflowId));
+    assert.ok((await tool("describe_workflow", { workflowId })).structuredContent.inputs.length);
+
+    const input = { recipient: "a@example.com", subject: "S", message: "M", attachment: "INV-1041" };
+    assert.equal((await tool("prepare_run", { workflowId, inputs: {} })).isError, true);
+    const run = (await tool("prepare_run", { workflowId, inputs: input })).structuredContent;
+    assert.equal(run.status, "queued", JSON.stringify(run));
+    const status = (await tool("get_run_status", { runId: run.runId })).structuredContent;
+    assert.equal(status.status, "queued");
+    assert.deepEqual((await tool("get_run_outputs", { runId: run.runId })).structuredContent.reviews, []);
+    assert.equal((await tool("cancel_run", { runId: run.runId })).structuredContent.status, "cancelled");
+    assert.equal((await tool("nope")).isError, true);
+    assert.equal((await rpc("nope")).error.code, -32601);
+  });
+
+  it("imports and exports from the Workflows screen, and prepares email from the Email screen", async () => {
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      const count = async () => (await api("/api/workflows")).json.workflows.length;
+      const before = await count();
+      await page.goto(`${BASE}/library`);
+      await page.locator('input[type="file"]').setInputFiles("examples/invoice-email.doneonce.json");
+      await page.getByText("Imported workflow package.").waitFor();
+      assert.equal(await count(), before + 1);
+      const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export" }).first().click()]);
+      assert.match(download.suggestedFilename(), /\.doneonce\.json$/);
+      assert.equal(JSON.parse(readFileSync(await download.path(), "utf8")).packageVersion, 1);
+
+      await page.goto(`${BASE}/email`);
+      await page.getByLabel("CSV rows").fill("Name,Email\nAsha,screen@example.com");
+      await page.getByLabel("Subject").fill("Hi {Name}");
+      await page.getByLabel("Message", { exact: true }).fill("Dear {Name}");
+      await page.getByRole("button", { name: "Prepare drafts" }).click();
+      const row = page.getByTestId("email-row").filter({ hasText: "screen@example.com" });
+      await row.waitFor();
+      await page.getByRole("button", { name: "Approve all" }).click();
+      await row.getByText("Approved", { exact: true }).waitFor();
+    } finally {
+      await browser.close();
+    }
+  });
+});

@@ -26,7 +26,7 @@ export const recordedEventSchema = z.object({
   ts: z.string(),
   origin: z.string(),     // e.g. http://localhost:3000
   url: z.string(),
-  type: z.enum(["navigate", "click", "fill", "select", "submit", "download", "extract", "note"]),
+  type: z.enum(["navigate", "click", "fill", "select", "submit", "download", "extract", "note", "press", "upload"]),
   target: targetSchema.optional(),
   /** Present only for non-sensitive fill/select events. */
   value: z.string().optional(),
@@ -43,7 +43,7 @@ export const recordedEventSchema = z.object({
     })
     .optional(),
   /** Extension pairing token id (never the token itself). */
-  source: z.enum(["extension", "in-app"]).default("in-app"),
+  source: z.enum(["extension", "in-app", "browser"]).default("in-app"),
 });
 
 export type RecordedEvent = z.infer<typeof recordedEventSchema>;
@@ -88,10 +88,24 @@ export function sanitizeEvent(raw: unknown): RecordedEvent {
     const e = ev.evidence as Record<string, unknown>;
     for (const k of FORBIDDEN_EVENT_KEYS) delete e[k];
   }
+  // Addresses can carry session tokens in their query string.
+  ev.url = stripSecretParams(ev.url);
+  if (ev.target?.href) ev.target.href = stripSecretParams(ev.target.href);
   if (ev.redacted) {
     delete (ev as { value?: string }).value;
   }
   return ev;
+}
+
+function stripSecretParams(href: string): string {
+  try {
+    const url = new URL(href);
+    for (const key of [...url.searchParams.keys()]) if (/token|key|session|auth|sig|code|pass/i.test(key)) url.searchParams.delete(key);
+    if (/token|session|auth/i.test(url.hash)) url.hash = "";
+    return url.toString();
+  } catch {
+    return href;
+  }
 }
 
 /** Suggested stable locator candidates from a recorded target. */
@@ -102,6 +116,7 @@ export function locatorsFor(target: RecordedTarget): { strategy: string; value: 
   if (target.label) out.push({ strategy: "label", value: target.label, weight: 75, rationale: "form label observed" });
   if (target.text && target.tag && ["button", "a"].includes(target.tag))
     out.push({ strategy: "text", value: target.text.slice(0, 80), weight: 60, rationale: "visible button/link text" });
+  if (target.placeholder) out.push({ strategy: "css", value: `[placeholder="${target.placeholder.replace(/["\\]/g, "\\$&")}"]`, weight: 50, rationale: "placeholder observed" });
   if (target.css) out.push({ strategy: "css", value: target.css, weight: 30, rationale: "structural fallback, may break when the page changes" });
   if (target.href) out.push({ strategy: "url", value: target.href, weight: 70, rationale: "link destination observed" });
   return out;

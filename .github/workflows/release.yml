@@ -1,0 +1,80 @@
+# Tests the app, builds it for Windows, Mac and Linux, and puts the files on the Releases page.
+name: Release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:all
+
+  build:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, macos-15-intel, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run desktop:dist
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      # The packaged app has to start and show its first page.
+      - name: Start the packaged app
+        shell: bash
+        env:
+          DONEONCE_SMOKE: "1"
+        run: |
+          case "$RUNNER_OS" in
+            Windows) out=$(timeout 120 release/win-unpacked/DoneOnce.exe 2>&1 | cat) ;;
+            macOS) out=$(release/mac*/DoneOnce.app/Contents/MacOS/DoneOnce 2>&1) ;;
+            Linux) sudo apt-get install -y xvfb >/dev/null; out=$(timeout 120 xvfb-run -a release/linux-unpacked/doneonce --no-sandbox 2>&1) ;;
+          esac
+          echo "$out"
+          grep -q "SMOKE Home" <<< "$out"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.os }}
+          path: |
+            release/*.exe
+            release/*.dmg
+            release/*.AppImage
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: files, merge-multiple: true }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="v$(node -p "require('./package.json').version")"
+          if gh release view "$version" >/dev/null 2>&1; then
+            gh release upload "$version" files/* --clobber
+          else
+            gh release create "$version" files/* --target "$GITHUB_SHA" --title "DoneOnce $version" --notes-file docs/RELEASE_NOTES.md
+          fi

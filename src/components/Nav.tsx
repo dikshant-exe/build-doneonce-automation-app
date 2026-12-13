@@ -7,11 +7,15 @@ import { useEffect, useState } from "react";
 const LINKS = [
   { href: "/", label: "Home" },
   { href: "/teach", label: "Teach a task" },
-  { href: "/library", label: "Workflow library" },
-  { href: "/runs/new", label: "Run setup" },
-  { href: "/inbox", label: "Review inbox" },
-  { href: "/mailbox", label: "Mailbox" },
-  { href: "/portal", label: "Portal" },
+  { href: "/library", label: "Workflows" },
+  { href: "/runs/new", label: "Run" },
+  { href: "/inbox", label: "To review" },
+  { href: "/email", label: "Email" },
+  { href: "/settings", label: "Settings" },
+];
+const SAMPLE = [
+  { href: "/portal", label: "Sample portal" },
+  { href: "/mailbox", label: "Sample mailbox" },
 ];
 
 export default function Nav() {
@@ -33,37 +37,32 @@ export default function Nav() {
     };
   }, [pathname]);
 
+  const link = (l: { href: string; label: string }) => {
+    const active = pathname === l.href || (l.href !== "/" && pathname.startsWith(l.href));
+    return (
+      <Link
+        key={l.href}
+        href={l.href}
+        aria-current={active ? "page" : undefined}
+        className={`rounded-md px-2.5 py-1.5 ${active ? "bg-[var(--line)] font-medium" : "text-[var(--ink-soft)] hover:bg-[var(--line)]/60"}`}
+      >
+        {l.label}
+        {l.href === "/inbox" && pending > 0 && (
+          <span className="tnum ml-1.5 rounded bg-[var(--accent)] px-1.5 text-[11px] text-white">{pending}</span>
+        )}
+      </Link>
+    );
+  };
+
   return (
-    <header className="sticky top-0 z-30 border-b border-[var(--line)] bg-[var(--bg)]/95 backdrop-blur">
-      <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-x-6 gap-y-2 px-5 py-3">
-        <Link href="/" className="flex items-baseline gap-2">
-          <span className="text-[15px] font-black tracking-tight">DoneOnce</span>
-          <span className="hidden text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ink-soft)] sm:inline">
-            local-first automation
-          </span>
-        </Link>
-        <nav className="flex flex-1 flex-wrap items-center gap-1 text-sm">
-          {LINKS.map((l) => {
-            const active = pathname === l.href || (l.href !== "/" && pathname.startsWith(l.href));
-            return (
-              <Link
-                key={l.href}
-                href={l.href}
-                className={`rounded-md px-2.5 py-1.5 transition ${
-                  active ? "bg-white font-semibold text-[var(--ink)] shadow-sm" : "text-[var(--ink-soft)] hover:bg-white/70 hover:text-[var(--ink)]"
-                }`}
-              >
-                {l.label}
-                {l.href === "/inbox" && pending > 0 && (
-                  <span className="ml-1.5 rounded-full bg-[var(--accent)] px-1.5 py-0.5 text-[10px] font-bold text-white">{pending}</span>
-                )}
-              </Link>
-            );
-          })}
+    <header className="border-b border-[var(--line)] md:sticky md:top-0 md:h-screen md:w-52 md:shrink-0 md:border-b-0 md:border-r">
+      <div className="flex flex-wrap items-center gap-2 p-3 md:h-full md:flex-col md:items-stretch">
+        <Link href="/" className="px-2.5 py-1 text-base font-semibold">DoneOnce</Link>
+        <nav aria-label="Main" className="flex flex-wrap gap-1 text-sm md:flex-col">{LINKS.map(link)}</nav>
+        <nav aria-label="Practice" className="flex flex-wrap gap-1 text-sm md:mt-auto md:flex-col">
+          <span className="hidden px-2.5 text-xs text-[var(--ink-soft)] md:block">Practice with fake data</span>
+          {SAMPLE.map(link)}
         </nav>
-        <span className="rounded-full border border-amber-700/40 bg-amber-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-amber-900">
-          Simulation mode
-        </span>
       </div>
     </header>
   );

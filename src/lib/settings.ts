@@ -1,0 +1,73 @@
+import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { z } from "zod";
+import { dataDir } from "@/lib/paths";
+
+/**
+ * Your mail and AI settings. Kept in one private file in the data folder —
+ * never in the database, workflows, exports or logs, and secrets are never
+ * sent back to the page.
+ */
+const Smtp = z.object({
+  host: z.string().trim().min(1),
+  port: z.coerce.number().int().min(1).max(65535),
+  secure: z.boolean(), // true = TLS from the first byte (port 465)
+  user: z.string().trim(),
+  password: z.string(),
+  fromName: z.string().trim().max(100).regex(/^[^\r\n<>"]*$/, "The sender name has characters that are not allowed."),
+  fromAddress: z.email(),
+});
+const Ai = z.object({
+  baseUrl: z.url({ protocol: /^https?$/ }),
+  model: z.string().trim().min(1),
+  apiKey: z.string(),
+});
+const Settings = z.object({ smtp: Smtp.optional(), ai: Ai.optional() });
+
+export type SmtpSettings = z.infer<typeof Smtp>;
+export type AiSettings = z.infer<typeof Ai>;
+export type Settings = z.infer<typeof Settings>;
+
+const file = () => join(dataDir(), "settings.json");
+
+export function readSettings(): Settings {
+  if (!existsSync(file())) return {};
+  return Settings.parse(JSON.parse(readFileSync(file(), "utf8")));
+}
+
+export function publicSettings() {
+  const { smtp, ai } = readSettings();
+  return {
+    smtp: smtp ? { ...smtp, password: "", hasPassword: Boolean(smtp.password) } : null,
+    ai: ai ? { ...ai, apiKey: "", hasKey: Boolean(ai.apiKey) } : null,
+  };
+}
+
+export const isThisComputer = (host: string) => ["127.0.0.1", "localhost", "::1", "[::1]"].includes(host);
+
+/**
+ * A blank secret keeps the saved one — but only while it still goes to the same
+ * server, so a changed address can never receive your old password.
+ */
+export function saveSettings(input: { smtp?: unknown; ai?: unknown }) {
+  const current = readSettings();
+  const next: Settings = { ...current };
+  if (input.smtp === null) delete next.smtp;
+  else if (input.smtp !== undefined) {
+    const smtp = Smtp.parse(input.smtp);
+    const old = current.smtp;
+    if (!smtp.password && old && old.host === smtp.host && old.user === smtp.user && old.port === smtp.port) smtp.password = old.password;
+    if (smtp.user && !smtp.password) throw new Error("Enter the mail password.");
+    next.smtp = smtp;
+  }
+  if (input.ai === null) delete next.ai;
+  else if (input.ai !== undefined) {
+    const ai = Ai.parse(input.ai);
+    const url = new URL(ai.baseUrl);
+    if (url.protocol === "http:" && !isThisComputer(url.hostname)) throw new Error("Use an https:// address for an AI service on the internet.");
+    if (!ai.apiKey && current.ai && new URL(current.ai.baseUrl).origin === url.origin) ai.apiKey = current.ai.apiKey;
+    next.ai = ai;
+  }
+  writeFileSync(file(), JSON.stringify(next, null, 2), { mode: 0o600 });
+  chmodSync(file(), 0o600);
+}

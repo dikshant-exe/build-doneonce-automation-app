@@ -69,6 +69,8 @@ export const stepSchema = z.object({
     "template",
     "draft",
     "review",
+    "press",
+    "upload",
   ]),
   label: z.string().min(1),
   /** Candidate locators, ordered by weight. */
@@ -105,6 +107,8 @@ export const stepSchema = z.object({
     .optional(),
   recovery: z.enum(["fail", "skip", "pause-for-repair"]).default("pause-for-repair"),
   excluded: z.boolean().default(false),
+  /** Stop and ask a person before doing this (sending, saving, paying, deleting). */
+  approval: z.boolean().default(false),
 });
 export type WorkflowStep = z.infer<typeof stepSchema>;
 

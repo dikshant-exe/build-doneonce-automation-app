@@ -1,22 +1,17 @@
-# Supported capabilities
+# What works and what does not
 
 | Capability | State | Notes |
 | --- | --- | --- |
-| Actions: navigate, click, fill, select, draft, review | Supported | Recorded from a demonstration |
-| Actions: wait, extract | Supported | Added by hand in the studio; not covered by end-to-end tests |
-| Actions: download, transform, template | Partial | In the schema; not produced by the compiler |
-| Checkboxes, radios, file uploads, drag and drop, iframes | Not supported | |
-| Sites that need a login | Not supported | The runner uses a clean browser |
-| Sites outside localhost / 127.0.0.1 | Not supported by the extension | |
-| CSV batch, one row at a time | Supported | |
-| Draft detection | Sample portal only | Expects fields named `to`, `subject`, `message`, `attachment` |
-| Attachment matching | Sample invoices only | Identifiers come from `src/lib/portal/data.ts` |
-| Real email | Not built | Deliver only marks the simulated message |
-| AI suggestions | Not built | Compilation is rule-based; no API key needed |
-
-The last four rows mean DoneOnce is a working demonstration of the pipeline, not yet a
-general automation tool.
-
-## Sample CSV failures
-
-Row 4 is a duplicate, row 5 has an invalid email, row 6 names a missing invoice.
+| Record and repeat: open page, click, type, choose, tick, press Enter, upload a file | Works | Tested on the sample portal and a small test website |
+| Websites that need a login | Works in principle | A saved browser profile keeps you signed in; not tested against a live site |
+| Approval before save / send / pay / delete on real websites | Works | Guessed from the button's words; check the steps before running a list |
+| CSV batch, one row at a time | Works | |
+| Pause, resume, repair, no repeat of an unclear action | Works | |
+| Real email over SMTP, with attachments | Works | Tested with a local test server only |
+| AI drafting and workflow explanation | Works | Tested with a stand-in service only; optional |
+| Import / export, MCP | Works | |
+| Matching the portal's sample invoices to drafts | Sample portal only | |
+| Frames, new tabs, drag and drop, captchas | Not supported | |
+| Download, transform, template steps | Partial | In the format; the recorder does not create them |
+| Scheduling runs | Not built | |
+| Signed installers, automatic updates | Not built | |

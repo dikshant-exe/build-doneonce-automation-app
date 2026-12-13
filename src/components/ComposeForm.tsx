@@ -63,7 +63,7 @@ export default function ComposeForm(props: Props) {
         <input
           id="to" name="to" type="email" required value={to} onChange={(e) => setTo(e.target.value)}
           placeholder={props.to}
-          className="mt-1 w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-stone-900 outline-none focus:border-amber-600 focus:ring-2 focus:ring-amber-200"
+          className="mt-1 w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-stone-900 outline-none focus:border-amber-600 focus:ring-2 focus:ring-blue-200"
         />
         <p className="mt-1 text-xs text-stone-500">Client contact on file: {props.to}</p>
       </div>
@@ -73,7 +73,7 @@ export default function ComposeForm(props: Props) {
         <input
           id="subject" name="subject" required value={subject} onChange={(e) => setSubject(e.target.value)}
           placeholder={props.subjectPlaceholder}
-          className="mt-1 w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-stone-900 outline-none focus:border-amber-600 focus:ring-2 focus:ring-amber-200"
+          className="mt-1 w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-stone-900 outline-none focus:border-amber-600 focus:ring-2 focus:ring-blue-200"
         />
       </div>
 
@@ -82,7 +82,7 @@ export default function ComposeForm(props: Props) {
         <textarea
           id="message" name="message" rows={7} required value={message} onChange={(e) => setMessage(e.target.value)}
           placeholder={props.messagePlaceholder}
-          className="mt-1 w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-stone-900 outline-none focus:border-amber-600 focus:ring-2 focus:ring-amber-200"
+          className="mt-1 w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-stone-900 outline-none focus:border-amber-600 focus:ring-2 focus:ring-blue-200"
         />
       </div>
 
@@ -90,7 +90,7 @@ export default function ComposeForm(props: Props) {
         <label htmlFor="attachment" className="block text-sm font-semibold text-stone-700">Attachment</label>
         <select
           id="attachment" name="attachment" required value={attachment} onChange={(e) => setAttachment(e.target.value)}
-          className="mt-1 w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-stone-900 outline-none focus:border-amber-600 focus:ring-2 focus:ring-amber-200"
+          className="mt-1 w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-stone-900 outline-none focus:border-amber-600 focus:ring-2 focus:ring-blue-200"
         >
           <option value="">Select an invoice PDF</option>
           {props.attachments.map((a) => (
@@ -105,7 +105,7 @@ export default function ComposeForm(props: Props) {
           type="submit"
           data-testid={props.simulateChanged ? undefined : "create-draft"}
           data-action={props.simulateChanged ? undefined : "create-draft"}
-          className="rounded-md bg-amber-700 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-amber-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2"
+          className="rounded-md bg-amber-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-amber-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2"
         >
           {props.simulateChanged ? "File this message" : "Create draft"}
         </button>
