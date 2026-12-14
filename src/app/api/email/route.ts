@@ -19,6 +19,7 @@ export async function POST(req: Request) {
         subject: String(body.subject ?? ""),
         body: String(body.body ?? ""),
         attachmentColumn: body.attachmentColumn ? String(body.attachmentColumn) : undefined,
+        optOut: body.optOut === true,
       });
       const added = await addDrafts(messages);
       return NextResponse.json({ added, already: messages.length - added, blocked });

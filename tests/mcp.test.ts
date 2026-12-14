@@ -80,6 +80,7 @@ describe("MCP and workflow packages", () => {
       await page.getByLabel("CSV rows").fill("Name,Email\nAsha,screen@example.com");
       await page.getByLabel("Subject").fill("Hi {Name}");
       await page.getByLabel("Message", { exact: true }).fill("Dear {Name}");
+      await page.getByLabel("These people expect to hear from me.").check();
       await page.getByRole("button", { name: "Prepare drafts" }).click();
       const row = page.getByTestId("email-row").filter({ hasText: "screen@example.com" });
       await row.waitFor();

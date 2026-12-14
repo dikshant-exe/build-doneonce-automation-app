@@ -5,7 +5,11 @@
  */
 export const PAGE_SCRIPT = String.raw`
 (() => {
-  if (window.top !== window || window.__donceOn) return;
+  // Keep the only line to the recorder to ourselves: scripts on the page, and
+  // frames inside it, must not be able to add steps you never did.
+  const report = window.__donceSend;
+  delete window.__donceSend;
+  if (window.top !== window || window.__donceOn || !report) return;
   window.__donceOn = true;
   const SENSITIVE = /(pass|pwd|secret|token|api[-_ ]?key|otp|one[-_ ]?time|security code|cvv|cvc|credit|card ?number|ssn|\bpin\b)/i;
   const emitted = new Map(), timers = new Map();
@@ -57,7 +61,7 @@ export const PAGE_SCRIPT = String.raw`
     };
   };
 
-  const send = (event) => window.__donceSend({ redacted: false, ...event, ts: new Date().toISOString(), origin: location.origin, url: location.href });
+  const send = (event) => report({ redacted: false, ...event, ts: new Date().toISOString(), origin: location.origin, url: location.href });
 
   const record = (el) => {
     if (!el?.matches?.(EDITABLE)) return;
@@ -76,6 +80,7 @@ export const PAGE_SCRIPT = String.raw`
   const flush = (except) => { for (const el of [...timers.keys()]) if (el !== except) { record(el); timers.delete(el); } };
 
   addEventListener("click", (e) => {
+    if (!e.isTrusted) return; // a click made by the page is not yours
     const el = e.target.closest?.(CLICKABLE);
     // e.detail is 0 for the click a browser invents when Enter submits a form.
     if (!el || e.detail === 0 && document.activeElement !== el) return;
@@ -84,12 +89,14 @@ export const PAGE_SCRIPT = String.raw`
     send({ type: "click", target: describe(el) });
   }, true);
   addEventListener("keydown", (e) => {
+    if (!e.isTrusted) return;
     const el = e.target;
     if (e.key !== "Enter" || !el.matches?.("input") || ["checkbox", "radio", "button", "submit"].includes(el.type)) return;
     flush(); record(el);
     send({ type: "press", target: describe(el), value: "Enter" });
   }, true);
   const typed = (e) => {
+    if (!e.isTrusted) return;
     const el = e.target.closest?.(EDITABLE);
     if (!el) return;
     flush(el); // an earlier field must be recorded before this one
@@ -97,7 +104,7 @@ export const PAGE_SCRIPT = String.raw`
     timers.set(el, setTimeout(() => record(el), 600));
   };
   addEventListener("input", typed, true);
-  addEventListener("change", (e) => { flush(e.target); record(e.target); }, true);
+  addEventListener("change", (e) => { if (!e.isTrusted) return; flush(e.target); record(e.target); }, true);
   addEventListener("focusout", (e) => timers.has(e.target) && record(e.target), true);
 
   const mount = () => {

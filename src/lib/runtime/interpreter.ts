@@ -1,3 +1,4 @@
+import { basename } from "node:path";
 import type { Locator, Page } from "playwright";
 import type { WorkflowSpec, WorkflowStep, Locator as SpecLocator } from "@/lib/workflow/schema";
 import { userFile } from "@/lib/files";
@@ -52,12 +53,14 @@ export function assertOrigin(url: string, allowed: string[]): string {
   } catch {
     throw new StepError({ code: "invalid-url", message: `"${url}" is not a valid URL.`, hint: "Check the navigate step's target." });
   }
-  const ok = allowed.some((prefix) => {
+  const web = (u: URL) => u.protocol === "http:" || u.protocol === "https:";
+  const ok = web(parsed) && allowed.some((prefix) => {
     try {
       const p = new URL(prefix);
-      return parsed.origin === p.origin && (p.pathname === "/" || parsed.pathname.startsWith(p.pathname.replace(/\/$/, "")));
+      const base = p.pathname.replace(/\/$/, "");
+      return web(p) && parsed.origin === p.origin && (parsed.pathname === base || parsed.pathname.startsWith(`${base}/`));
     } catch {
-      return url.startsWith(prefix);
+      return false;
     }
   });
   if (!ok) {
@@ -247,7 +250,7 @@ function bindLocators(step: WorkflowStep, inputs: Record<string, unknown>) {
     if (!l.value.includes("{{")) return l;
     dynamic = true;
     const filled = l.value.replace(/\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}/g, (_m, key: string) => {
-      value = String(inputs[key] ?? "").trim();
+      value = String((Object.hasOwn(inputs, key) ? inputs[key] : "") ?? "").trim();
       if (!value) throw new StepError({ code: "missing-input", message: `No value provided for ${key}.`, hint: "Provide it in run setup or CSV mapping." });
       return value.replace(/["\\]/g, "\\$&");
     });
@@ -256,7 +259,56 @@ function bindLocators(step: WorkflowStep, inputs: Record<string, unknown>) {
   return { locators, dynamic, value };
 }
 
-export async function executeStep(step: WorkflowStep, ctx: ExecContext): Promise<ExecResult> {
+/** A page stuck in a loop never answers. Give up instead of waiting for ever. */
+async function deadline<T>(page: Page, ms: number, work: Promise<T>): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new StepError({ code: "page-not-responding", message: "The page stopped responding.", hint: "Check the site, then try again." }));
+      void page.close().catch(() => {});
+    }, ms);
+  });
+  try {
+    return await Promise.race([work, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * What the step will actually touch, read from the page. A workflow's own names
+ * and first-choice locators can say one thing while a fallback does another.
+ */
+export function describeTarget(page: Page, step: WorkflowStep, inputs: Record<string, unknown>): Promise<string> {
+  const work = async () => {
+    const { locators } = bindLocators(step, inputs);
+    const match = await firstMatch(page, locators, { visible: step.kind !== "upload" });
+    if (!match) {
+      const repair = await suggestRepair(page, step.locators[0] ?? { strategy: "text", value: step.label, weight: 50 }, step.kind);
+      throw new StepError({
+        code: "locator-not-found",
+        message: `Could not find "${step.label}" on ${new URL(page.url()).pathname}.`,
+        hint: "The page may have changed. Open the step and update its target.",
+        evidence: await captureEvidence(page),
+        repair,
+      });
+    }
+    return match.locator.evaluate((el) => {
+      const e = el as HTMLInputElement;
+      const field = ["INPUT", "SELECT", "TEXTAREA"].includes(e.tagName) && !["submit", "button", "image"].includes(e.type);
+      const words = field ? e.getAttribute("aria-label") || e.labels?.[0]?.textContent || e.name || e.placeholder : e.innerText || e.value || e.getAttribute("aria-label") || e.title;
+      const link = e.getAttribute("href");
+      return `${e.tagName.toLowerCase()} "${(words || "").replace(/\s+/g, " ").trim().slice(0, 80)}"${link ? ` → ${link.slice(0, 120)}` : ""}`;
+    });
+  };
+  return deadline(page, step.timeoutMs + 10_000, work());
+}
+
+export function executeStep(step: WorkflowStep, ctx: ExecContext): Promise<ExecResult> {
+  return deadline(ctx.page, step.timeoutMs * 2 + 10_000, runStep(step, ctx));
+}
+
+async function runStep(step: WorkflowStep, ctx: ExecContext): Promise<ExecResult> {
   const { page, spec, inputs } = ctx;
   const evidence: Record<string, unknown> = { stepId: step.id, kind: step.kind };
 
@@ -405,7 +457,7 @@ export async function executeStep(step: WorkflowStep, ctx: ExecContext): Promise
       const match = await firstMatch(page, step.locators, { visible: true });
       if (!match) throw new StepError({ code: "locator-not-found", message: `Could not find the download control for "${step.label}".`, evidence: await captureEvidence(page) });
       const [download] = await Promise.all([page.waitForEvent("download", { timeout: step.timeoutMs }), match.locator.click()]);
-      const name = download.suggestedFilename();
+      const name = basename(download.suggestedFilename().replaceAll("\\", "/")) || "download";
       const path = `${ctx.runDir}/${name}`;
       await download.saveAs(path);
       return { output: { file: name, path }, evidence: { ...evidence, file: name } };

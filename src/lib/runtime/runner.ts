@@ -1,5 +1,5 @@
 import type { Page } from "playwright";
-import { closeProfile, isLocalOrigin, launchClean, openProfile } from "@/lib/browser";
+import { closeProfile, fence, isLocalOrigin, launchClean, openProfile } from "@/lib/browser";
 import { dataDir } from "@/lib/paths";
 import { friendlyError } from "@/lib/runtime/errors";
 import { approvalState, requestApproval } from "@/lib/runtime/approval";
@@ -21,7 +21,7 @@ import {
   patchStep,
 } from "@/lib/store";
 import type { WorkflowSpec, WorkflowStep } from "@/lib/workflow/schema";
-import { executeStep, StepError, withSim, type StepErrorShape } from "@/lib/runtime/interpreter";
+import { describeTarget, executeStep, StepError, withSim, type StepErrorShape } from "@/lib/runtime/interpreter";
 
 /**
  * Persisted execution state machine.
@@ -66,6 +66,7 @@ export async function controlRun(runId: string, action: "pause" | "resume" | "ca
     if (action === "pause") ex.flags.pause = true;
     if (action === "cancel") {
       ex.flags.cancel = true;
+      ex.abortSoon();
       await patchRun(runId, { status: "cancelled", finishedAt: new Date() });
       await withdrawApprovals(runId);
     }
@@ -141,6 +142,7 @@ function sleep(ms: number) {
 
 class RunExecutor {
   flags: RunControl = { pause: false, cancel: false, repair: false };
+  private close?: () => Promise<void>;
   constructor(private runId: string) {}
 
   /** The sample portal runs hidden in a clean browser; real sites use your saved profile. */
@@ -149,11 +151,17 @@ class RunExecutor {
     if (spec.allowedOrigins.every(isLocalOrigin)) {
       const browser = await launchClean();
       const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, acceptDownloads: true });
+      await fence(context);
       return { page: await context.newPage(), dir, close: () => browser.close().catch(() => {}) };
     }
     const owner = `run ${this.runId.slice(0, 8)}`;
     const context = await openProfile(owner);
     return { page: context.pages()[0] ?? (await context.newPage()), dir, close: () => closeProfile(owner) };
+  }
+
+  /** Cancel must work even when the page has stopped answering. */
+  abortSoon() {
+    setTimeout(() => void this.close?.(), 3000).unref();
   }
 
   async start() {
@@ -188,6 +196,7 @@ class RunExecutor {
       return;
     }
     const { page, dir } = session;
+    this.close = session.close;
 
     try {
       if (run.mode === "single") {
@@ -292,13 +301,25 @@ class RunExecutor {
       }
 
       if (step.approval) {
-        const approval = await approvalState(this.runId, batchItemId, step, spec, inputs, page.url());
+        let target: string;
+        try {
+          target = await describeTarget(page, step, inputs);
+        } catch (err) {
+          const shape: StepErrorShape = err instanceof StepError ? err.toShape() : { code: "runtime-error", message: friendlyError(err) };
+          await patchStep(row.id, { status: "failed", error: shape, evidence: shape.evidence ?? null, finishedAt: new Date() });
+          if (shape.code === "locator-not-found" && step.recovery === "pause-for-repair") {
+            this.flags.pause = true;
+            this.flags.repair = true;
+          }
+          return;
+        }
+        const approval = await approvalState(this.runId, batchItemId, step, spec, inputs, page.url(), target);
         if (approval === "rejected") {
           await patchStep(row.id, { status: "cancelled", finishedAt: new Date() });
           return;
         }
         if (approval !== "approved") {
-          if (approval === "none") await requestApproval(this.runId, batchItemId, step, spec, inputs, page.url());
+          if (approval === "none") await requestApproval(this.runId, batchItemId, step, spec, inputs, page.url(), target);
           await patchStep(row.id, { status: "awaiting-review" });
           return;
         }

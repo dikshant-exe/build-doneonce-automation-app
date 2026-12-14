@@ -13,6 +13,7 @@ const LINKS = [
   { href: "/inbox", label: "To review" },
   { href: "/email", label: "Email" },
   { href: "/settings", label: "Settings" },
+  { href: "/legal", label: "Terms and privacy" },
 ];
 const SAMPLE = [
   { href: "/portal", label: "Sample portal" },

@@ -26,7 +26,12 @@ export async function startWebRecording(recordingId: string, startUrl: string) {
         })
         .catch((err) => console.error("Could not store a recorded action:", err));
     };
-    await context.exposeBinding("__donceSend", (_source, event) => push(event));
+    await context.exposeBinding("__donceSend", ({ page, frame }, event) => {
+      // Where it happened is what the browser says, never what the message claims.
+      if (frame !== page.mainFrame()) return;
+      const url = new URL(frame.url());
+      push({ ...(event as object), origin: url.origin, url: url.href });
+    });
     await context.addInitScript(PAGE_SCRIPT);
     const page = context.pages()[0] ?? (await context.newPage());
     await page.goto(startUrl, { waitUntil: "domcontentloaded", timeout: 45_000 });

@@ -158,8 +158,13 @@ export const workflowSpecSchema = z.object({
       notes: z.array(z.string()).default([]),
     })
     .default({ llmAssisted: false, notes: [] }),
+}).superRefine((spec, ctx) => {
+  // An approval is remembered by step id, so two steps must never share one.
+  for (const key of ["steps", "inputs"] as const) {
+    const ids = spec[key].map((x) => x.id);
+    if (new Set(ids).size !== ids.length) ctx.addIssue({ code: "custom", path: [key], message: "Every id must be different." });
+  }
 });
-
 export type WorkflowSpec = z.infer<typeof workflowSpecSchema>;
 
 export const workflowPackageSchema = z.object({

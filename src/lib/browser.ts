@@ -19,6 +19,25 @@ async function firstAvailable<T>(launch: (channel: LaunchOptions["channel"]) => 
   throw new Error(`Could not open a browser. Install Google Chrome or Microsoft Edge. (${String(last).split("\n")[0]})`);
 }
 
+/**
+ * Mark requests from an automation browser to this computer. The server only lets
+ * them reach the sample portal (src/proxy.ts), so a workflow or a website can
+ * never drive DoneOnce itself, for example to approve its own actions.
+ */
+export async function fence(context: BrowserContext) {
+  await context.route(
+    (url) => LOCAL_HOST.test(url.hostname),
+    async (route) => {
+      const headers: Record<string, string> = { ...route.request().headers(), "x-doneonce-runner": "1" };
+      const token = process.env.DONEONCE_TOKEN;
+      if (process.env.DONEONCE_STRICT && token && new URL(route.request().url()).host === `127.0.0.1:${process.env.PORT}`) {
+        headers.authorization = `Bearer ${token}`;
+      }
+      await route.continue({ headers });
+    },
+  );
+}
+
 /** A clean, invisible browser for the built-in sample portal. */
 export const launchClean = () => firstAvailable((channel) => chromium.launch({ channel, headless: true, args }));
 
@@ -48,6 +67,7 @@ export async function openProfile(owner: string): Promise<BrowserContext> {
     state.__donceProfile = null;
     throw err;
   }
+  await fence(held.context);
   held.context.on("close", () => {
     if (state.__donceProfile === held) state.__donceProfile = null;
   });
@@ -61,4 +81,5 @@ export async function closeProfile(owner?: string) {
   await held.context?.close().catch(() => {});
 }
 
+const LOCAL_HOST = /^(127(\.\d+){3}|localhost|\[::1\]|0\.0\.0\.0)$/;
 export const isLocalOrigin = (origin: string) => /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(origin);

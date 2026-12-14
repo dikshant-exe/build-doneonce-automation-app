@@ -19,8 +19,10 @@ export default function SettingsPage() {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [version, setVersion] = useState("");
+  const [stopList, setStopList] = useState("");
 
-  const apply = (d: { smtp: (typeof EMPTY_SMTP & { hasPassword: boolean }) | null; ai: (typeof EMPTY_AI & { hasKey: boolean }) | null }) => {
+  const apply = (d: { doNotEmail?: string[]; smtp: (typeof EMPTY_SMTP & { hasPassword: boolean }) | null; ai: (typeof EMPTY_AI & { hasKey: boolean }) | null }) => {
+    setStopList((d.doNotEmail ?? []).join("\n"));
     if (d.smtp) setSmtp(d.smtp);
     if (d.ai) setAi(d.ai);
     setSaved({ password: Boolean(d.smtp?.hasPassword), key: Boolean(d.ai?.hasKey) });
@@ -126,6 +128,14 @@ export default function SettingsPage() {
             <Btn variant="quiet" onClick={() => void save({ ai: null }).then(() => setAi({ ...EMPTY_AI }))}>Remove</Btn>
           </div>
         </form>
+      </Panel>
+
+      <Panel>
+        <PanelHead title="Do not email" note="People who asked you to stop. One address per line. DoneOnce will not send to them." />
+        <div className="space-y-3 p-5">
+          <textarea className={inputCls} rows={4} aria-label="Addresses not to email" value={stopList} onChange={(e) => setStopList(e.target.value)} />
+          <Btn onClick={() => void save({ doNotEmail: stopList })}>Save list</Btn>
+        </div>
       </Panel>
 
       <Panel>

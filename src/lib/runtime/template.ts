@@ -5,7 +5,7 @@ const PLACEHOLDER = /\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}/g;
 export function substitute(template: string, values: Record<string, unknown>): string {
   const missing: string[] = [];
   const out = template.replace(PLACEHOLDER, (_m, key: string) => {
-    const v = values[key];
+    const v = Object.hasOwn(values, key) ? values[key] : undefined;
     if (v === undefined || v === null || v === "") {
       missing.push(key);
       return "";
@@ -21,7 +21,7 @@ export function substitute(template: string, values: Record<string, unknown>): s
 export function substituteSafe(template: string, values: Record<string, unknown>): { text: string; missing: string[] } {
   const missing: string[] = [];
   const text = template.replace(PLACEHOLDER, (_m, key: string) => {
-    const v = values[key];
+    const v = Object.hasOwn(values, key) ? values[key] : undefined;
     if (v === undefined || v === null || v === "") {
       missing.push(key);
       return "";
@@ -69,7 +69,7 @@ export function resolveBindings(
   const missing: string[] = [];
   for (const b of bindings) {
     const key = b.input ?? b.value ?? "";
-    const raw = b.input !== undefined ? inputs[b.input] : b.value;
+    const raw = b.input !== undefined ? (Object.hasOwn(inputs, b.input) ? inputs[b.input] : undefined) : b.value;
     if (raw === undefined || raw === null || raw === "") {
       if (b.input) missing.push(b.input);
       continue;

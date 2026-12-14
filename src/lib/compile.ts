@@ -50,7 +50,7 @@ export function inferInput(e: RecordedEvent): InferredInput {
       help: "Observed as a file picker. Values are explicit attachment identifiers; a row is blocked if its identifier does not match exactly one file.",
     };
   }
-  if (e.target?.type === "email" || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
+  if (e.target?.type === "email" || /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(value)) {
     return {
       id: "recipient",
       label: label || "Recipient",

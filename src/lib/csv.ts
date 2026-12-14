@@ -63,7 +63,7 @@ export type ColumnType = "string" | "email" | "number" | "date" | "file-id";
 export function inferColumnType(values: string[]): ColumnType {
   const nonEmpty = values.filter((v) => v !== "");
   if (!nonEmpty.length) return "string";
-  if (nonEmpty.every((v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v))) return "email";
+  if (nonEmpty.every((v) => /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(v))) return "email";
   if (nonEmpty.every((v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)))) return "date";
   if (nonEmpty.every((v) => /^-?\d+(\.\d+)?$/.test(v))) return "number";
   return "string";
@@ -90,7 +90,7 @@ export interface PreflightResult {
   duplicates: { rowKey: string; rowIndexes: number[] }[];
 }
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
 
 export interface AttachmentIndexEntry {
   /** Explicit identifier, e.g. INV-1041 */
@@ -241,7 +241,9 @@ export function preflight(opts: {
 /** Minimal, dependency-free CSV writer used for result exports. */
 export function toCsv(headers: string[], rows: (string | number | null | undefined)[][]): string {
   const esc = (v: string | number | null | undefined) => {
-    const s = v === null || v === undefined ? "" : String(v);
+    let s = v === null || v === undefined ? "" : String(v);
+    // A spreadsheet would run a cell starting like a formula. Page text must stay text.
+    if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = `'${s}`;
     return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   return [headers.map(esc).join(","), ...rows.map((r) => r.map(esc).join(","))].join("\r\n");

@@ -1,6 +1,7 @@
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import { LEGAL_VERSION } from "@/lib/legal";
 import { dataDir } from "@/lib/paths";
 
 /**
@@ -22,7 +23,13 @@ const Ai = z.object({
   model: z.string().trim().min(1),
   apiKey: z.string(),
 });
-const Settings = z.object({ smtp: Smtp.optional(), ai: Ai.optional() });
+const Settings = z.object({
+  smtp: Smtp.optional(),
+  ai: Ai.optional(),
+  acceptedTerms: z.object({ version: z.string(), at: z.string() }).optional(),
+  /** People who asked not to be emailed. Lower case. */
+  doNotEmail: z.array(z.string()).optional(),
+});
 
 export type SmtpSettings = z.infer<typeof Smtp>;
 export type AiSettings = z.infer<typeof Ai>;
@@ -41,8 +48,9 @@ export function readSettings(): Settings {
 }
 
 export function publicSettings() {
-  const { smtp, ai } = readSettings();
+  const { smtp, ai, doNotEmail = [] } = readSettings();
   return {
+    doNotEmail,
     smtp: smtp ? { ...smtp, password: "", hasPassword: Boolean(smtp.password) } : null,
     ai: ai ? { ...ai, apiKey: "", hasKey: Boolean(ai.apiKey) } : null,
   };
@@ -73,6 +81,23 @@ export function saveSettings(input: { smtp?: unknown; ai?: unknown }) {
     if (!ai.apiKey && current.ai && new URL(current.ai.baseUrl).origin === url.origin) ai.apiKey = current.ai.apiKey;
     next.ai = ai;
   }
+  write(next);
+}
+
+function write(next: Settings) {
   writeFileSync(file(), JSON.stringify(next, null, 2), { mode: 0o600 });
   chmodSync(file(), 0o600);
+}
+
+export const termsAccepted = () => Boolean(process.env.DONEONCE_ACCEPTED) || readSettings().acceptedTerms?.version === LEGAL_VERSION;
+
+export function acceptTerms() {
+  write({ ...readSettings(), acceptedTerms: { version: LEGAL_VERSION, at: new Date().toISOString() } });
+}
+
+export const doNotEmail = () => readSettings().doNotEmail ?? [];
+
+export function saveDoNotEmail(text: string) {
+  const list = [...new Set(text.split(/[\s,;]+/).map((a) => a.trim().toLowerCase()).filter((a) => a.includes("@")))];
+  write({ ...readSettings(), doNotEmail: list.slice(0, 5000) });
 }

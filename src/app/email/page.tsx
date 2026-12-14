@@ -24,6 +24,8 @@ export default function EmailPage() {
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [goal, setGoal] = useState("");
+  const [optOut, setOptOut] = useState(true);
+  const [expected, setExpected] = useState(false);
   const [files, setFiles] = useState<{ name: string; bytes: number }[]>([]);
   const [messages, setMessages] = useState<Message[]>([]);
   const [blocked, setBlocked] = useState<{ line: number; reason: string }[]>([]);
@@ -78,6 +80,7 @@ export default function EmailPage() {
         attachmentColumn,
         subject,
         body,
+        optOut,
       });
       setBlocked(r.blocked);
       setNotice(`${r.added} draft${r.added === 1 ? "" : "s"} ready to check below.${r.already ? ` ${r.already} already on the list, not added again.` : ""} Nothing has been sent.`);
@@ -215,7 +218,15 @@ export default function EmailPage() {
             <Field label="Message">
               <textarea className={inputCls} rows={10} value={body} onChange={(e) => setBody(e.target.value)} />
             </Field>
-            <Btn onClick={() => void prepare()} disabled={busy || !to || !subject.trim() || !body.trim()}>
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-1" checked={optOut} onChange={(e) => setOptOut(e.target.checked)} />
+              <span>Add a line telling people how to stop these emails. Keep this on for newsletters and offers.</span>
+            </label>
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-1" checked={expected} onChange={(e) => setExpected(e.target.checked)} />
+              <span>These people expect to hear from me.</span>
+            </label>
+            <Btn onClick={() => void prepare()} disabled={busy || !expected || !to || !subject.trim() || !body.trim()}>
               Prepare drafts
             </Btn>
           </div>

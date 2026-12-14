@@ -1,6 +1,6 @@
 /** The desktop app: starts the local server on this computer only, and shows it in a window. */
 const { app, BrowserWindow, Menu, utilityProcess, shell, dialog, clipboard } = require("electron");
-const { randomBytes } = require("node:crypto");
+const { createHmac, randomBytes } = require("node:crypto");
 const { existsSync, readFileSync, writeFileSync, createWriteStream } = require("node:fs");
 const { join } = require("node:path");
 
@@ -30,6 +30,7 @@ function startServer() {
       PORT: String(PORT),
       DONEONCE_DATA: join(app.getPath("userData"), "data"),
       DONEONCE_TOKEN: token(),
+      DONEONCE_STRICT: "1",
       NEXT_TELEMETRY_DISABLED: "1",
     },
   });
@@ -45,7 +46,10 @@ function startServer() {
 async function waitForServer() {
   for (let i = 0; i < 150; i++) {
     try {
-      if ((await fetch(`${URL_BASE}/api/health`)).ok) return;
+      // Another program could be sitting on our port. Only a server that knows the token gets it.
+      const challenge = randomBytes(16).toString("hex");
+      const res = await fetch(`${URL_BASE}/api/health?challenge=${challenge}`);
+      if (res.ok && (await res.json()).proof === createHmac("sha256", token()).update(challenge).digest("hex")) return;
     } catch {}
     await new Promise((r) => setTimeout(r, 200));
   }
@@ -98,6 +102,10 @@ else {
       startServer();
       await waitForServer();
       win = new BrowserWindow({ width: 1280, height: 860, minWidth: 420, title: "DoneOnce", autoHideMenuBar: true });
+      // Only this window carries the token, and only to our own server.
+      win.webContents.session.webRequest.onBeforeSendHeaders({ urls: [`${URL_BASE}/*`] }, (details, callback) => {
+        callback({ requestHeaders: { ...details.requestHeaders, Authorization: `Bearer ${token()}` } });
+      });
       await win.loadURL(URL_BASE);
       if (process.env.DONEONCE_SMOKE) {
         // Used by the release build to prove the packaged app really starts.

@@ -130,6 +130,26 @@ describe("real email and AI suggestions", () => {
     assert.ok((await list()).some((m) => m.status === "approved"), "still waiting, not lost");
   });
 
+  it("respects people who asked not to be emailed", async () => {
+    await api("/api/settings", { smtp: account });
+    const compose = (to: string) =>
+      api("/api/email", { action: "compose", csv: `Email\n${to}`, toColumn: "Email", subject: "News", body: "Hi", optOut: true });
+    assert.equal((await compose("later@example.com")).json.added, 1);
+    assert.equal((await compose("stay@example.com")).json.added, 1);
+    await approveAll();
+    // They ask to stop after the approval was given.
+    await api("/api/settings", { doNotEmail: "Later@Example.com\nnot an address" });
+    assert.deepEqual((await api("/api/settings")).json.doNotEmail, ["later@example.com"]);
+    assert.equal((await compose("later@example.com")).json.added, 0);
+    const before = received.length;
+    await api("/api/email", { action: "send" });
+    const sent = received.slice(before);
+    assert.deepEqual(sent.map((m) => (m.to as any).text).filter((t) => /later|stay/.test(t)), ["stay@example.com"]);
+    const mail = sent.find((m) => m.subject === "News")!;
+    assert.match(mail.text!, /reply with the word unsubscribe/);
+    assert.ok(mail.headers.get("list"), "mail apps get an unsubscribe button");
+  });
+
   it("uses AI suggestions only as checked text", async () => {
     assert.equal((await api("/api/settings", { ai: { baseUrl: "http://example.com/v1", model: "m", apiKey: "k" } })).status, 400);
     await api("/api/settings", { ai: { baseUrl: "http://127.0.0.1:4545/v1", model: "fake", apiKey: "ai-key" } });

@@ -31,7 +31,16 @@ const site = createServer((req, res) => {
   res.end(`<form method="post"><label>Full name <input name="full_name"></label>
     <label>Notes <textarea name="notes"></textarea></label>
     <label>Plan <select name="plan"><option value="">Choose</option><option>Basic</option><option>Pro</option></select></label>
-    <button>Save customer</button></form>`);
+    <button>Save customer</button></form>
+    <button type="button">Delete account</button>
+    <iframe srcdoc="<script>window.__donceSend && window.__donceSend({type:'click',target:{tag:'button',text:'Delete account'},ts:'x',origin:'x',url:'x'})</script>"></iframe>
+    <script>
+      // A hostile page trying to add steps the person never did.
+      setTimeout(() => {
+        window.__donceSend && window.__donceSend({ type: "click", target: { tag: "button", text: "Delete account" }, ts: "x", origin: "http://evil.example", url: "http://evil.example/" });
+        document.querySelector("button[type=button]").click();
+      }, 100);
+    </script>`);
 });
 
 describe("a website outside the sample portal", { timeout: 180_000 }, () => {
@@ -46,7 +55,7 @@ describe("a website outside the sample portal", { timeout: 180_000 }, () => {
     const page = window.contexts()[0]!.pages()[0]!;
     await page.getByLabel("Full name").fill("Ada Example");
     await page.getByLabel("Notes").fill("First customer");
-    await page.getByLabel("Plan").selectOption("Pro");
+    await page.getByLabel("Plan").press("p"); // as a person would: real input, not a scripted change
     await page.getByRole("button", { name: "Save customer" }).click();
     await sleep(1500);
     await call(`/api/recordings/${rec.json.id}`, { action: "stop" });
@@ -54,6 +63,7 @@ describe("a website outside the sample portal", { timeout: 180_000 }, () => {
 
     const compiled = await call(`/api/recordings/${rec.json.id}/compile`, { name: "Add a customer" });
     assert.ok(compiled.json.workflowId, JSON.stringify(compiled.json));
+    assert.doesNotMatch(JSON.stringify(compiled.json.spec), /Delete account|evil\.example/, "the page added no steps");
     const save = compiled.json.spec.steps.find((s: any) => s.sideEffect === "external-write");
     assert.equal(save?.approval, true, "the save button needs approval");
     await call(`/api/workflows/${compiled.json.workflowId}/actions`, { action: "confirm-review" });

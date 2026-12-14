@@ -8,9 +8,10 @@ const run = (cmd, env) => execSync(cmd, { stdio: "inherit", env: { ...process.en
 
 run("npm run typecheck && npm run lint && npm test && npm run build");
 
-for (const file of ["e2e", "site", "email", "mcp", "errors", "safety", "extension"]) {
+for (const file of ["e2e", "site", "email", "mcp", "errors", "safety", "hostile", "extension"]) {
   const env = {
     DONEONCE_TOKEN: "test-token",
+    DONEONCE_ACCEPTED: "1", // the first-run agreement has its own test
     DONEONCE_DATA: mkdtempSync(join(tmpdir(), "doneonce-")),
     DONEONCE_DEBUG_PORT: "9333",
     DONEONCE_HEADLESS: "1",

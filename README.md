@@ -97,3 +97,7 @@ Preparing a run never starts it.
 
 Optional, for recording the sample portal in your own Chrome when running from code:
 `chrome://extensions` → Developer mode → **Load unpacked** → `extension/`.
+
+## Terms, privacy and licence
+
+Free to use, with no warranty. [Terms](LICENSE) · [Privacy](docs/privacy.html) · [Third-party notices](public/third-party-notices.txt). Only automate websites you are allowed to, and email only people who expect to hear from you.

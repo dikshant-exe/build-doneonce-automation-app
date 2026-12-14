@@ -5,10 +5,12 @@ import { db } from "@/db";
 import { outbox } from "@/db/schema";
 import { parseCsv } from "@/lib/csv";
 import { userFile } from "@/lib/files";
+import { doNotEmail } from "@/lib/settings";
 import { definitelyNotSent, mailSettings, transportFor } from "@/lib/email/smtp";
 
 export const MAX_EMAILS = 100;
-const EMAIL_RE = /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/;
+export const OPT_OUT = "If you do not want more emails from me, reply with the word unsubscribe.";
+const EMAIL_RE = /^[^\s@,;<>"]+@[^\s@,;<>".]+(\.[^\s@,;<>".]+)+$/;
 
 export interface Message {
   to: string;
@@ -42,14 +44,14 @@ function check(m: Message) {
 /** `{Column name}` in the templates is replaced with that row's value. */
 export function fill(template: string, row: Record<string, string>): string {
   return template.replace(/\{([^{}\r\n]+)\}/g, (_, key: string) => {
-    const value = row[key.trim()];
+    const value = Object.hasOwn(row, key.trim()) ? row[key.trim()] : undefined;
     if (value === undefined) throw new Error(`There is no column called "${key.trim()}".`);
     if (value === "") throw new Error(`"${key.trim()}" is empty in this row.`);
     return value;
   });
 }
 
-export function compose(opts: { csv: string; toColumn: string; subject: string; body: string; attachmentColumn?: string }) {
+export function compose(opts: { csv: string; toColumn: string; subject: string; body: string; attachmentColumn?: string; optOut?: boolean }) {
   const { headers, rows, errors } = parseCsv(opts.csv);
   if (errors.length) throw new Error(errors[0]!.message);
   if (!headers.includes(opts.toColumn)) throw new Error("Choose which column holds the email address.");
@@ -60,17 +62,19 @@ export function compose(opts: { csv: string; toColumn: string; subject: string; 
   const messages: Message[] = [];
   const blocked: Blocked[] = [];
   const seen = new Set<string>();
+  const optedOut = new Set(doNotEmail());
   rows.forEach((row, i) => {
     const line = i + 2;
     try {
       const message: Message = {
         to: row[opts.toColumn]!.trim(),
         subject: fill(opts.subject, row).trim(),
-        body: fill(opts.body, row),
+        body: fill(opts.body, row) + (opts.optOut ? `\n\n${OPT_OUT}` : ""),
         attachment: opts.attachmentColumn ? row[opts.attachmentColumn]!.trim() || null : null,
       };
       if (opts.attachmentColumn && !message.attachment) throw new Error("The attachment cell is empty.");
       check(message);
+      if (optedOut.has(message.to.toLowerCase())) throw new Error("This address is on your “do not email” list.");
       messageHash(message); // fails if the file is missing
       const key = JSON.stringify([message.to.toLowerCase(), message.subject]);
       if (seen.has(key)) throw new Error("Same address and subject as an earlier row.");
@@ -113,7 +117,9 @@ export async function editDraft(id: string, patch: Partial<Message>) {
 
 /** `seen` is the hash that was on screen, so you can't approve something that changed meanwhile. */
 export async function approve(items: { id: string; contentHash: string }[]) {
-  for (const { id, contentHash } of items) {
+  for (const item of items) {
+    if (!item || typeof item.id !== "string") continue;
+    const { id, contentHash } = item;
     const row = await get(id);
     if (!row || row.status !== "draft") continue;
     if (row.contentHash !== contentHash || messageHash(row) !== contentHash) {
@@ -164,6 +170,11 @@ export async function sendApproved(ids?: string[]) {
       const claimed = await db.update(outbox).set({ status: "sending" }).where(and(eq(outbox.id, row.id), eq(outbox.status, "approved"))).returning();
       const m = claimed[0];
       if (!m) continue;
+      // Someone may have asked to stop after this was approved.
+      if (doNotEmail().includes(m.to.toLowerCase())) {
+        await db.update(outbox).set({ status: "failed", approvedHash: null, error: "Not sent: this address is on your “do not email” list." }).where(eq(outbox.id, m.id));
+        continue;
+      }
       let content: Buffer | null = null;
       try {
         content = m.attachment ? fileBytes(m.attachment) : null;
@@ -178,6 +189,8 @@ export async function sendApproved(ids?: string[]) {
           to: { name: "", address: m.to },
           subject: m.subject,
           text: m.body,
+          // Lets mail apps show their own unsubscribe button.
+          list: m.body.includes(OPT_OUT) ? { unsubscribe: { url: `mailto:${settings.fromAddress}?subject=unsubscribe` } } : undefined,
           attachments: content ? [{ filename: m.attachment!, content }] : [],
         });
         sent++;

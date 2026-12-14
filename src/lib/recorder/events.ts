@@ -6,40 +6,43 @@ import { z } from "zod";
  * compiler directly — it only emits these events.
  */
 
+// A page controls these, so none may be unlimited.
+const short = z.string().max(2000);
+
 export const targetSchema = z.object({
-  tag: z.string().optional(),
-  role: z.string().optional(),
-  name: z.string().optional(),          // accessible name
-  label: z.string().optional(),         // associated <label> text
-  testId: z.string().optional(),        // data-testid
-  type: z.string().optional(),          // input type
-  placeholder: z.string().optional(),
-  href: z.string().optional(),
-  nameAttr: z.string().optional(),      // name= attribute (value NEVER captured for sensitive fields)
-  css: z.string().optional(),           // best-effort, weight low
-  text: z.string().optional(),          // element text (trimmed)
+  tag: short.optional(),
+  role: short.optional(),
+  name: short.optional(),          // accessible name
+  label: short.optional(),         // associated <label> text
+  testId: short.optional(),        // data-testid
+  type: short.optional(),          // input type
+  placeholder: short.optional(),
+  href: z.string().max(4000).optional(),
+  nameAttr: short.optional(),      // name= attribute (value NEVER captured for sensitive fields)
+  css: short.optional(),           // best-effort, weight low
+  text: short.optional(),          // element text (trimmed)
 });
 export type RecordedTarget = z.infer<typeof targetSchema>;
 
 export const recordedEventSchema = z.object({
   seq: z.number().int().min(0),
-  ts: z.string(),
-  origin: z.string(),     // e.g. http://localhost:3000
-  url: z.string(),
+  ts: short,
+  origin: short,     // e.g. http://localhost:3000
+  url: z.string().max(4000),
   type: z.enum(["navigate", "click", "fill", "select", "submit", "download", "extract", "note", "press", "upload"]),
   target: targetSchema.optional(),
   /** Present only for non-sensitive fill/select events. */
-  value: z.string().optional(),
+  value: z.string().max(10_000).optional(),
   /** True when the value was redacted by the recorder before leaving the page. */
   redacted: z.boolean().default(false),
   /** Why it was redacted, so the compiler can request a runtime value. */
-  redactionReason: z.string().optional(),
+  redactionReason: short.optional(),
   /** Accessible snapshot fragment captured alongside the event (untrusted data). */
   evidence: z
     .object({
-      pageTitle: z.string().optional(),
-      visibleText: z.string().optional(),
-      urlAfter: z.string().optional(),
+      pageTitle: short.optional(),
+      visibleText: short.optional(),
+      urlAfter: short.optional(),
     })
     .optional(),
   /** Extension pairing token id (never the token itself). */

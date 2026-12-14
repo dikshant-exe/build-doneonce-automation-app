@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
-import { publicSettings, saveSettings } from "@/lib/settings";
+import { publicSettings, saveDoNotEmail, saveSettings } from "@/lib/settings";
 import { mailSettings, transportFor } from "@/lib/email/smtp";
 import { jsonError, messageOf, readJson } from "@/lib/api";
 
@@ -18,7 +18,8 @@ export async function POST(req: Request) {
       await transportFor(mailSettings()).verify(); // signs in; sends nothing
       return NextResponse.json({ ok: true });
     }
-    saveSettings(body);
+    if (typeof (body as { doNotEmail?: unknown }).doNotEmail === "string") saveDoNotEmail((body as { doNotEmail: string }).doNotEmail);
+    else saveSettings(body);
     return NextResponse.json(publicSettings());
   } catch (err) {
     if (err instanceof ZodError) return jsonError(`Check the ${err.issues[0]?.path.join(".") || "values"}: ${err.issues[0]?.message}`);

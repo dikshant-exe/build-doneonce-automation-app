@@ -16,4 +16,5 @@ mkdirSync(out, { recursive: true });
 for (const name of ["server.js", "package.json", ".next", "node_modules"]) copy(join(".next/standalone", name), join(out, name));
 cpSync(".next/static", join(out, ".next/static"), { recursive: true });
 cpSync("drizzle", join(out, "drizzle"), { recursive: true });
+cpSync("LICENSE", join(out, "LICENSE"));
 if (existsSync("public")) cpSync("public", join(out, "public"), { recursive: true });

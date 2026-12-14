@@ -1,3 +1,14 @@
+## New in 0.4.0
+
+**Security**
+- A shared workflow can no longer open files on your computer or control DoneOnce itself, and every click in it asks first.
+- The desktop app now needs its own private token for everything, so other accounts and programs on your computer cannot use it.
+- Exported results cannot run as spreadsheet formulas. Odd input is rejected cleanly.
+
+**Legal and email**
+- Terms of use, privacy notice and third-party licences, with a short agreement the first time you open the app.
+- "Do not email" list, and an optional unsubscribe line.
+
 ## Fixed in 0.3.1
 
 Safety fixes. Please update.
