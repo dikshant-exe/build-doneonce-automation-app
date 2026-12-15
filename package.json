@@ -29,7 +29,7 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "4.1.17",
-    "@types/mailparser": "^3.9.0",
+    "@types/mailparser": "^3.10.0",
     "@types/node": "22.19.15",
     "@types/nodemailer": "^8.0.2",
     "@types/react": "19.2.14",
