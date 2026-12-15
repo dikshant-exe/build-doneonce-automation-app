@@ -4,6 +4,8 @@ import { NextRequest } from "next/server";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { readFileSync } from "node:fs";
+import { logError } from "../src/lib/log";
 import { proxy } from "../src/proxy";
 import { isDue } from "../src/lib/schedule";
 import { LEGAL_VERSION } from "../src/lib/legal";
@@ -46,5 +48,27 @@ describe("repeat schedule", () => {
     assert.equal(isDue({ ...base, lastDay: "2026-12-14" }, at(10)), false);
     assert.equal(isDue({ ...base, every: "week", weekday: 2 }, at(10)), false);
     assert.equal(isDue({ ...base, every: "week", weekday: 1 }, at(10)), true);
+  });
+});
+
+describe("abuse limits", () => {
+  it("slows down pairing-code guessing", () => {
+    process.env.DONEONCE_STRICT = "";
+    const guess = () =>
+      proxy(new NextRequest("http://127.0.0.1:47821/api/recordings/pair", { method: "POST", headers: { host: "127.0.0.1:47821", origin: "chrome-extension://abc" } })).status;
+    const codes = Array.from({ length: 25 }, guess);
+    assert.equal(codes[0], 200);
+    assert.equal(codes[24], 429);
+  });
+});
+
+describe("error log", () => {
+  it("explains problems without keeping secrets", () => {
+    const dir = mkdtempSync(join(tmpdir(), "log-"));
+    process.env.DONEONCE_DATA = dir;
+    logError("Send failed", new Error("password=hunter2 Authorization: Bearer abc.def sk-abcdefghijklmnop"));
+    const text = readFileSync(join(dir, "logs", "app.log"), "utf8");
+    assert.match(text, /Send failed/);
+    assert.doesNotMatch(text, /hunter2|abc\.def|sk-abcdef/);
   });
 });

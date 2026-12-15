@@ -1,3 +1,4 @@
+import { logError } from "@/lib/log";
 import { closeProfile, openProfile } from "@/lib/browser";
 import { friendlyError } from "@/lib/runtime/errors";
 import { PAGE_SCRIPT } from "@/lib/recorder/page-script";
@@ -24,7 +25,7 @@ export async function startWebRecording(recordingId: string, startUrl: string) {
           if (rec?.status !== "recording") return; // paused or stopped
           await appendEvents(recordingId, [sanitizeEvent({ ...(raw as object), seq: n, source: "browser" })]);
         })
-        .catch((err) => console.error("Could not store a recorded action:", err));
+        .catch((err) => logError("Could not store a recorded action", err));
     };
     await context.exposeBinding("__donceSend", ({ page, frame }, event) => {
       // Where it happened is what the browser says, never what the message claims.

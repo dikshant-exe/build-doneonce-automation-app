@@ -8,6 +8,23 @@ const EXTENSION_PATHS = [/^\/api\/recordings\/pair$/, /^\/api\/recordings\/[^/]+
 const RUNNER_PATHS = /^\/(portal(\/|$)|_next\/|api\/health$|favicon|icon)/;
 const OPEN_PATHS = /^\/api\/health$/;
 
+/** Slow down guessing and runaway loops on the few endpoints that are worth abusing. */
+const LIMITS: { path: RegExp; max: number }[] = [
+  { path: /^\/api\/recordings\/pair$/, max: 20 }, // guessing a pairing code
+  { path: /^\/api\/(send|deliver|erase|ai)$/, max: 30 },
+  { path: /^\/api\/email$/, max: 120 },
+];
+const hits = new Map<string, number[]>();
+
+function tooMany(pathname: string, now = Date.now()) {
+  const rule = LIMITS.find((l) => l.path.test(pathname));
+  if (!rule) return false;
+  const recent = (hits.get(pathname) ?? []).filter((t) => now - t < 60_000);
+  recent.push(now);
+  hits.set(pathname, recent);
+  return recent.length > rule.max;
+}
+
 const refuse = (status: number, error: string) => NextResponse.json({ error }, { status });
 
 /**
@@ -30,6 +47,9 @@ export function proxy(req: NextRequest) {
   const token = process.env.DONEONCE_TOKEN;
   const authorised = Boolean(token) && req.headers.get("authorization") === `Bearer ${token}`;
   const origin = req.headers.get("origin");
+  if (req.method === "POST" && tooMany(pathname)) {
+    return NextResponse.json({ error: "Too many requests. Wait a minute and try again." }, { status: 429, headers: { "Retry-After": "60" } });
+  }
   if (origin?.startsWith("chrome-extension://") && EXTENSION_PATHS.some((p) => p.test(pathname))) {
     return NextResponse.next();
   }

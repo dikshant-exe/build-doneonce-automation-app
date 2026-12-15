@@ -1,7 +1,9 @@
+import { logError } from "@/lib/log";
 import { NextResponse } from "next/server";
 
 /** Access control for every route lives in src/proxy.ts. */
 export function jsonError(message: string, status = 400, extra: Record<string, unknown> = {}) {
+  if (status >= 500) logError(`HTTP ${status}`, message);
   return NextResponse.json({ error: message, ...extra }, { status });
 }
 

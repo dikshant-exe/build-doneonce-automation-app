@@ -1,3 +1,9 @@
+## New in 0.6.0
+
+- **Faster with a lot of history:** the database now has indexes.
+- **Abuse limits:** guessing the browser extension's pairing code, or looping on send, erase or AI, now gets "too many requests".
+- **Error log:** problems are written to `logs/app.log` in your data folder (secrets are removed), so they can be explained later.
+
 ## New in 0.5.2
 
 - Updated the styling and database tools to their latest versions. Nothing changes for you.

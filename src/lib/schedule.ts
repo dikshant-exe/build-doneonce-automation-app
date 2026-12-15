@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { logError } from "@/lib/log";
 import { readSettings, writeSettings } from "@/lib/settings";
 import { createRun, createStepRows, getSpec, listRuns } from "@/lib/store";
 import { startRun } from "@/lib/runtime/runner";
@@ -69,7 +70,7 @@ export async function runDue(now = new Date()) {
     try {
       patch(workflowId, { note: await start(workflowId, schedule) });
     } catch (err) {
-      console.error("Scheduled run failed to start:", err);
+      logError("Scheduled run failed to start", err);
       patch(workflowId, { note: "Skipped: it could not be started." });
     }
   }

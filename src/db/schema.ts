@@ -1,4 +1,4 @@
-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { randomUUID } from "node:crypto";
 
 const id = () => text("id").primaryKey().$defaultFn(() => randomUUID());
@@ -16,7 +16,9 @@ export const recordings = sqliteTable("recordings", {
   events: text("events", { mode: "json" }).$type<unknown[]>().notNull().$defaultFn(() => []),
   createdAt: now("created_at"),
   stoppedAt: time("stopped_at"),
-});
+}, (t) => [
+  index("recordings_pairing").on(t.pairingCode, t.status),
+]);
 
 /** Versioned, declarative workflow definitions. */
 export const workflows = sqliteTable("workflows", {
@@ -38,7 +40,9 @@ export const workflowVersions = sqliteTable("workflow_versions", {
   spec: text("spec", { mode: "json" }).$type<Record<string, unknown>>().notNull(),
   note: text("note").notNull().default(""),
   createdAt: now("created_at"),
-});
+}, (t) => [
+  index("workflow_versions_workflow").on(t.workflowId),
+]);
 
 export const runs = sqliteTable("runs", {
   id: id(),
@@ -55,7 +59,11 @@ export const runs = sqliteTable("runs", {
   startedAt: time("started_at"),
   finishedAt: time("finished_at"),
   updatedAt: now("updated_at"),
-});
+}, (t) => [
+  index("runs_status").on(t.status),
+  index("runs_workflow").on(t.workflowId),
+  index("runs_created").on(t.createdAt),
+]);
 
 /** Checkpointed step executions for single runs (and per-item steps for batch). */
 export const runSteps = sqliteTable("run_steps", {
@@ -76,7 +84,9 @@ export const runSteps = sqliteTable("run_steps", {
   evidence: text("evidence", { mode: "json" }).$type<Record<string, unknown> | null>(),
   startedAt: time("started_at"),
   finishedAt: time("finished_at"),
-});
+}, (t) => [
+  index("run_steps_run").on(t.runId),
+]);
 
 export const batchItems = sqliteTable("batch_items", {
   id: id(),
@@ -91,7 +101,9 @@ export const batchItems = sqliteTable("batch_items", {
   error: text("error", { mode: "json" }).$type<{ code: string; message: string; hint?: string } | null>(),
   createdAt: now("created_at"),
   finishedAt: time("finished_at"),
-});
+}, (t) => [
+  index("batch_items_run").on(t.runId, t.status),
+]);
 
 /** Approval records bound to an exact content hash. */
 export const reviewItems = sqliteTable("review_items", {
@@ -109,7 +121,9 @@ export const reviewItems = sqliteTable("review_items", {
   approvedHash: text("approved_hash"),
   decidedAt: time("decided_at"),
   createdAt: now("created_at"),
-});
+}, (t) => [
+  index("review_items_run").on(t.runId, t.status),
+]);
 
 /** Local simulated mailbox. Always rendered as SIMULATION in the UI. */
 export const mailboxMessages = sqliteTable("mailbox_messages", {
@@ -123,7 +137,9 @@ export const mailboxMessages = sqliteTable("mailbox_messages", {
   simulation: integer("simulation", { mode: "boolean" }).notNull().default(true),
   createdAt: now("created_at"),
   sentAt: time("sent_at"),
-});
+}, (t) => [
+  index("mailbox_run").on(t.runId),
+]);
 
 /** Real email. Every row is approved on its exact content before it can be sent. */
 export const outbox = sqliteTable("outbox", {
@@ -139,4 +155,7 @@ export const outbox = sqliteTable("outbox", {
   error: text("error"),
   createdAt: now("created_at"),
   sentAt: time("sent_at"),
-});
+}, (t) => [
+  index("outbox_status").on(t.status),
+  index("outbox_hash").on(t.contentHash),
+]);
