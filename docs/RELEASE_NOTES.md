@@ -1,3 +1,7 @@
+## New in 0.5.2
+
+- Updated the styling and database tools to their latest versions. Nothing changes for you.
+
 ## New in 0.5.1
 
 - **Email myself a test:** a button in Settings that sends one email to your own address, so you can check your email account works.
