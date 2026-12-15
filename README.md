@@ -101,3 +101,7 @@ Optional, for recording the sample portal in your own Chrome when running from c
 ## Terms, privacy and licence
 
 Free to use, with no warranty. [Terms](LICENSE) · [Privacy](docs/privacy.html) · [Third-party notices](public/third-party-notices.txt). Only automate websites you are allowed to, and email only people who expect to hear from you.
+
+## Project
+
+[Security policy](SECURITY.md) · [Contributing](CONTRIBUTING.md)
