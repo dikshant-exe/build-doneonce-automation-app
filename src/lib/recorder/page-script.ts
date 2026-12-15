@@ -1,5 +1,5 @@
 /**
- * Injected into pages of the DoneOnce browser while teaching. Plain JavaScript:
+ * Injected into pages of the Dohoro browser while teaching. Plain JavaScript:
  * it runs inside the site, so it may not import anything. Sensitive values are
  * dropped here, before they leave the page.
  */
@@ -109,7 +109,7 @@ export const PAGE_SCRIPT = String.raw`
 
   const mount = () => {
     const badge = document.createElement("div");
-    badge.textContent = "● DoneOnce is recording";
+    badge.textContent = "● Dohoro is recording";
     badge.style.cssText = "position:fixed;right:12px;bottom:12px;z-index:2147483647;background:#b42318;color:#fff;font:600 12px system-ui;padding:6px 10px;border-radius:6px;pointer-events:none";
     document.documentElement.append(badge);
   };

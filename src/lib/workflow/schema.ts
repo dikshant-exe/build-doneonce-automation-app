@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /**
- * DoneOnce workflow format — versioned, declarative, allowlisted.
+ * Dohoro workflow format — versioned, declarative, allowlisted.
  * Nothing in this schema can express arbitrary code execution.
  */
 

@@ -13,7 +13,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
 
   const pdf = buildPdf([
     { text: "HARLOW & REYES STUDIO", size: 16, gap: 22 },
-    { text: "Synthetic invoice generated locally for the DoneOnce demonstration", size: 9, gap: 26 },
+    { text: "Synthetic invoice generated locally for the Dohoro demonstration", size: 9, gap: 26 },
     { text: `Invoice number: ${invoice.number}`, gap: 16 },
     { text: `Issued: ${invoice.issued}    Due: ${invoice.due}`, gap: 16 },
     { text: `Billed to: ${client.name} (${client.contact})`, gap: 16 },

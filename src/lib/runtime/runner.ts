@@ -106,7 +106,7 @@ export async function reconcileInterruptedRuns(): Promise<string[]> {
           ? {
               code: "interrupted-uncertain",
               message: "The process stopped after this action was dispatched but before its result was confirmed.",
-              hint: "Resume the run: DoneOnce checks the mailbox before doing anything again.",
+              hint: "Resume the run: Dohoro checks the mailbox before doing anything again.",
             }
           : null,
       });
@@ -333,7 +333,7 @@ class RunExecutor {
       } else if (attempts > maxAttempts) {
         await patchStep(row.id, {
           status: "uncertain",
-          error: { code: "effect-uncertain", message: "This may already have been done.", hint: "Check the site yourself. DoneOnce will not try this again." },
+          error: { code: "effect-uncertain", message: "This may already have been done.", hint: "Check the site yourself. Dohoro will not try this again." },
           finishedAt: new Date(),
         });
         return;
@@ -441,7 +441,7 @@ class RunExecutor {
       const notStarted = shape.code === "locator-not-found";
       await patchStep(stepRowId, {
         status: notStarted ? "failed" : "uncertain",
-        error: notStarted ? shape : { ...shape, code: "effect-uncertain", hint: "Check the site yourself. DoneOnce will not try this again." },
+        error: notStarted ? shape : { ...shape, code: "effect-uncertain", hint: "Check the site yourself. Dohoro will not try this again." },
         finishedAt: new Date(),
       });
       if (notStarted && step.recovery === "pause-for-repair") {

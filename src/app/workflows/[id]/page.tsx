@@ -4,6 +4,7 @@ import { use, useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Panel, PanelHead, StatusChip, Btn, inputCls } from "@/components/ui";
 import AiHelp from "@/components/AiHelp";
+import Repeat from "@/components/Repeat";
 import type { WorkflowSpec, WorkflowStep, Locator } from "@/lib/workflow/schema";
 
 const KIND_TONE: Record<string, string> = {
@@ -202,6 +203,8 @@ export default function StudioPage({ params }: { params: Promise<{ id: string }>
       )}
 
       <AiHelp workflowId={id} onUse={(name, description) => update((s) => { s.name = name; s.description = description; })} />
+
+      <Repeat workflowId={id} inputs={spec.inputs} />
 
       {(ambiguous.length > 0 || unresolvedLocators.length > 0) && (
         <div className="rounded-md border border-amber-400 bg-amber-50 px-4 py-3 text-sm text-amber-950">

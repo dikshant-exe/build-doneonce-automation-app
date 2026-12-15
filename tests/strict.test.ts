@@ -5,6 +5,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { proxy } from "../src/proxy";
+import { isDue } from "../src/lib/schedule";
 import { LEGAL_VERSION } from "../src/lib/legal";
 import { acceptTerms, readSettings, termsAccepted } from "../src/lib/settings";
 
@@ -32,5 +33,18 @@ describe("first-run agreement", () => {
     acceptTerms();
     assert.equal(termsAccepted(), true);
     assert.equal(readSettings().acceptedTerms?.version, LEGAL_VERSION);
+  });
+});
+
+describe("repeat schedule", () => {
+  const base = { every: "day" as const, time: "09:00", weekday: 1, input: {} };
+  const at = (h: number) => new Date(2026, 11, 14, h, 0); // a Monday
+
+  it("runs once a day, from its time, on its day", () => {
+    assert.equal(isDue(base, at(8)), false);
+    assert.equal(isDue(base, at(9)), true);
+    assert.equal(isDue({ ...base, lastDay: "2026-12-14" }, at(10)), false);
+    assert.equal(isDue({ ...base, every: "week", weekday: 2 }, at(10)), false);
+    assert.equal(isDue({ ...base, every: "week", weekday: 1 }, at(10)), true);
   });
 });

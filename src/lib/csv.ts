@@ -190,7 +190,7 @@ export function preflight(opts: {
           rowIssues.push({
             rowIndex, field: attInput.id, code: "ambiguous-attachment",
             message: `Row ${rowIndex + 2}: identifier "${rawId}" matches ${matches.length} attachments (${matches.map((m) => m.file).join(", ")}).`,
-            hint: `Make the identifier unique in the CSV; DoneOnce will not guess which file to attach.`,
+            hint: `Make the identifier unique in the CSV; Dohoro will not guess which file to attach.`,
           });
         } else {
           input[attInput.id] = matches[0].id;

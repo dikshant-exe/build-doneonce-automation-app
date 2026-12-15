@@ -1,5 +1,5 @@
 {
-  "name": "doneonce",
+  "name": "dohoro",
   "private": true,
   "scripts": {
     "dev": "next dev -H 127.0.0.1",
@@ -47,13 +47,13 @@
     "tsx": "^4.23.15",
     "typescript": "5.9.3"
   },
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Show a browser task once, then repeat it for a whole list. Runs on your computer.",
   "author": "dikshant-exe",
   "main": "electron/main.cjs",
   "build": {
-    "appId": "io.github.dikshant-exe.doneonce",
-    "productName": "DoneOnce",
+    "appId": "io.github.dikshant-exe.dohoro",
+    "productName": "Dohoro",
     "directories": {
       "output": "release"
     },
@@ -93,10 +93,10 @@
       ]
     },
     "nsis": {
-      "artifactName": "DoneOnce-Setup-${version}.${ext}"
+      "artifactName": "Dohoro-Setup-${version}.${ext}"
     },
     "portable": {
-      "artifactName": "DoneOnce-Portable-${version}.${ext}"
+      "artifactName": "Dohoro-Portable-${version}.${ext}"
     },
     "mac": {
       "target": [
@@ -104,14 +104,14 @@
       ],
       "identity": null,
       "category": "public.app-category.productivity",
-      "artifactName": "DoneOnce-${version}-mac-${arch}.${ext}"
+      "artifactName": "Dohoro-${version}-mac-${arch}.${ext}"
     },
     "linux": {
       "target": [
         "AppImage"
       ],
       "category": "Utility",
-      "artifactName": "DoneOnce-${version}-linux-${arch}.${ext}"
+      "artifactName": "Dohoro-${version}-linux-${arch}.${ext}"
     }
   }
 }

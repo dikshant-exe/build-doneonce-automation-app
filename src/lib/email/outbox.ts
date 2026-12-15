@@ -216,6 +216,6 @@ export async function sendApproved(ids?: string[]) {
 export async function recoverOutbox() {
   await db
     .update(outbox)
-    .set({ status: "uncertain", error: "DoneOnce closed while sending this. Check your Sent folder before trying again." })
+    .set({ status: "uncertain", error: "Dohoro closed while sending this. Check your Sent folder before trying again." })
     .where(eq(outbox.status, "sending"));
 }

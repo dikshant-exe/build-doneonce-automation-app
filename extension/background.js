@@ -1,12 +1,12 @@
 // Holds the session, injects the recorder into the one tab being taught, and
-// forwards events to the local DoneOnce service. Nothing runs until start().
+// forwards events to the local Dohoro service. Nothing runs until start().
 const getSession = async () => (await chrome.storage.session.get("session")).session;
 const setSession = (session) => chrome.storage.session.set({ session });
 const isLocal = (url) => /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(url ?? "");
 
 async function start({ server, code, tabId }) {
   const base = new URL(server).origin;
-  if (!isLocal(base + "/")) throw new Error("The DoneOnce address must be on this computer.");
+  if (!isLocal(base + "/")) throw new Error("The Dohoro address must be on this computer.");
   const tab = await chrome.tabs.get(tabId);
   if (!isLocal(tab.url)) throw new Error("Only pages on localhost or 127.0.0.1 can be recorded.");
   const res = await fetch(`${base}/api/recordings/pair`, { method: "POST", headers: { "x-donce-pair": code } });
@@ -41,7 +41,7 @@ async function send(event, tabId) {
     headers: { "content-type": "application/json", "x-donce-pair": session.code },
     body: JSON.stringify({ events: [{ ...event, seq, source: "extension" }] }),
   }).catch(() => null);
-  const error = res?.ok ? null : res ? `Event refused (${res.status}). Is the session still recording?` : "DoneOnce is not reachable.";
+  const error = res?.ok ? null : res ? `Event refused (${res.status}). Is the session still recording?` : "Dohoro is not reachable.";
   await setSession({ ...session, seq: session.seq + 1, followingLink: event.type === "click" && !!event.target?.href, error });
 }
 

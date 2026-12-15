@@ -36,7 +36,7 @@ Chrome extension ┘   (sanitised)                 (versioned)       │
 - **Resume replays reads only.** A resumed run starts in a blank browser, so completed
   navigate, click, fill and select steps are replayed. Writes are never replayed.
   Do not use a click that changes data as a `read` step.
-- **Uncertain writes are reconciled.** If a draft may have been created, DoneOnce looks
+- **Uncertain writes are reconciled.** If a draft may have been created, Dohoro looks
   for it first and asks you to review it.
 - **Approval** binds to a hash of recipient, subject, body and attachments, per workflow
   run. The workflow mapping review binds to one workflow version.
@@ -46,4 +46,4 @@ Chrome extension ┘   (sanitised)                 (versioned)       │
 The server listens on `127.0.0.1` and rejects other Host names. Browser writes must come
 from the app's own origin. Other clients need `DONEONCE_TOKEN`. The extension proves
 pairing with a per-session code. Any program already running as you on this computer can
-read the database, the settings file and the browser profile; DoneOnce does not defend against that.
+read the database, the settings file and the browser profile; Dohoro does not defend against that.

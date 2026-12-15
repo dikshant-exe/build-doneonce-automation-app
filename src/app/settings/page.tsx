@@ -20,6 +20,8 @@ export default function SettingsPage() {
   const [error, setError] = useState("");
   const [version, setVersion] = useState("");
   const [stopList, setStopList] = useState("");
+  const [word, setWord] = useState("");
+  const [erased, setErased] = useState("");
 
   const apply = (d: { doNotEmail?: string[]; smtp: (typeof EMPTY_SMTP & { hasPassword: boolean }) | null; ai: (typeof EMPTY_AI & { hasKey: boolean }) | null }) => {
     setStopList((d.doNotEmail ?? []).join("\n"));
@@ -131,7 +133,7 @@ export default function SettingsPage() {
       </Panel>
 
       <Panel>
-        <PanelHead title="Do not email" note="People who asked you to stop. One address per line. DoneOnce will not send to them." />
+        <PanelHead title="Do not email" note="People who asked you to stop. One address per line. Dohoro will not send to them." />
         <div className="space-y-3 p-5">
           <textarea className={inputCls} rows={4} aria-label="Addresses not to email" value={stopList} onChange={(e) => setStopList(e.target.value)} />
           <Btn onClick={() => void save({ doNotEmail: stopList })}>Save list</Btn>
@@ -139,12 +141,30 @@ export default function SettingsPage() {
       </Panel>
 
       <Panel>
-        <PanelHead title="Website sign-ins" note="The DoneOnce browser stays signed in to sites so workflows can run." />
+        <PanelHead title="Erase my data" note="Removes workflows, history, files, emails, sign-ins and settings from this computer. It cannot be undone." />
+        <div className="space-y-3 p-5">
+          <input className={inputCls} aria-label="Type ERASE to confirm" placeholder="Type ERASE to confirm" value={word} onChange={(e) => setWord(e.target.value)} />
+          <Btn
+            disabled={word !== "ERASE"}
+            onClick={() =>
+              void call("/api/erase", { confirm: word })
+                .then(() => window.location.reload())
+                .catch((e) => setErased((e as Error).message))
+            }
+          >
+            Erase everything
+          </Btn>
+          {erased && <p role="alert" className="text-sm text-red-800">{erased}</p>}
+        </div>
+      </Panel>
+
+      <Panel>
+        <PanelHead title="Website sign-ins" note="The Dohoro browser stays signed in to sites so workflows can run." />
         <div className="p-5">
           <Btn
             variant="danger"
             onClick={() => {
-              if (window.confirm("Sign out of every website in the DoneOnce browser?"))
+              if (window.confirm("Sign out of every website in the Dohoro browser?"))
                 void run(async () => (await call("/api/browser", { action: "forget" }), "Signed out of all websites."));
             }}
           >
@@ -154,7 +174,7 @@ export default function SettingsPage() {
       </Panel>
 
       <p className="text-xs text-[var(--ink-soft)]">
-        DoneOnce {version} ·{" "}
+        Dohoro {version} ·{" "}
         <a className="underline" href="https://github.com/dikshant-exe/build-doneonce-automation-app/releases/latest" target="_blank" rel="noreferrer">
           Check for a newer version
         </a>

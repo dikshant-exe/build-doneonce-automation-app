@@ -12,7 +12,7 @@ export async function GET() {
   return NextResponse.json({ owner: profileOwner() });
 }
 
-/** Open the DoneOnce browser to sign in, close it, or forget every website sign-in. */
+/** Open the Dohoro browser to sign in, close it, or forget every website sign-in. */
 export async function POST(req: Request) {
   const body = (await readJson(req).catch(() => null)) as { action?: string; url?: unknown } | null;
   if (!body) return jsonError("Invalid JSON body");

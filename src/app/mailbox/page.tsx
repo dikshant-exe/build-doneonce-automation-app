@@ -38,7 +38,7 @@ export default function MailboxPage() {
       </div>
 
       <h1 className="mt-6 text-2xl font-medium">Simulated mailbox</h1>
-      <p className="mt-1 text-sm text-stone-600">Drafts created by DoneOnce land here for review before anything is delivered.</p>
+      <p className="mt-1 text-sm text-stone-600">Drafts created by Dohoro land here for review before anything is delivered.</p>
 
       {error && <p className="mt-4 text-sm text-red-700">{error}</p>}
       {!messages && !error && <p className="mt-6 text-sm text-stone-500">Loading…</p>}

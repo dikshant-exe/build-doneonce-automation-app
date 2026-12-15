@@ -70,7 +70,7 @@ export default function CockpitPage({ params }: { params: Promise<{ id: string }
       if (!res.ok) throw new Error(data.error ?? "Failed to load run");
       setState(data);
     } catch (err) {
-      setError(err instanceof TypeError ? "Can’t reach DoneOnce." : err instanceof Error ? err.message : String(err));
+      setError(err instanceof TypeError ? "Can’t reach Dohoro." : err instanceof Error ? err.message : String(err));
     }
   }, [id]);
 

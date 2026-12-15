@@ -14,8 +14,8 @@ function page(file: string, title: string, sections: Section[]) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title} – DoneOnce</title>
-<meta name="description" content="DoneOnce ${title.toLowerCase()}.">
+<title>${title} – Dohoro</title>
+<meta name="description" content="Dohoro ${title.toLowerCase()}.">
 <link rel="canonical" href="${SITE}${file}">
 <style>
   body { margin:0; background:#fafafa; color:#18181b; font:16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -26,7 +26,7 @@ function page(file: string, title: string, sections: Section[]) {
 </head>
 <body>
 <main>
-<p><a href="./">DoneOnce</a></p>
+<p><a href="./">Dohoro</a></p>
 <h1>${title}</h1>
 <p>Version ${LEGAL_VERSION}.</p>
 ${sections.map((s) => `<h2>${esc(s.title)}</h2>\n${s.text.map((t) => `<p>${esc(t)}</p>`).join("\n")}`).join("\n")}
@@ -43,7 +43,7 @@ page("privacy.html", "Privacy", PRIVACY);
 const wrap = (s: string) => s.replace(/(.{1,78})(\s+|$)/g, "$1\n").trimEnd();
 writeFileSync(
   "LICENSE",
-  `DoneOnce\nCopyright (c) 2026 ${OWNER}. All rights reserved.\n\n${TERMS.map((s) => `${s.title.toUpperCase()}\n\n${s.text.map(wrap).join("\n\n")}`).join("\n\n")}\n`,
+  `Dohoro\nCopyright (c) 2026 ${OWNER}. All rights reserved.\n\n${TERMS.map((s) => `${s.title.toUpperCase()}\n\n${s.text.map(wrap).join("\n\n")}`).join("\n\n")}\n`,
 );
 
 // Every package that ships with the app, with its own licence text.
@@ -71,6 +71,6 @@ const root = JSON.parse(readFileSync("package.json", "utf8"));
 for (const dep of [...Object.keys(root.dependencies), "tailwindcss"]) visit(dep, process.cwd());
 writeFileSync(
   "public/third-party-notices.txt",
-  `DoneOnce includes the open-source software below, each under its own licence.\nThe desktop app is built with Electron; its notices are in the app's install folder.\n\n${[...found.keys()].sort().map((k) => found.get(k)).join(`\n\n${"-".repeat(70)}\n\n`)}\n`,
+  `Dohoro includes the open-source software below, each under its own licence.\nThe desktop app is built with Electron; its notices are in the app's install folder.\n\n${[...found.keys()].sort().map((k) => found.get(k)).join(`\n\n${"-".repeat(70)}\n\n`)}\n`,
 );
 console.log(`Notices for ${found.size} packages.`);

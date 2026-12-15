@@ -8,4 +8,6 @@ export async function register() {
   await recoverOutbox();
   const { reconcileInterruptedRuns } = await import("@/lib/runtime/runner");
   await reconcileInterruptedRuns();
+  const { runDue } = await import("@/lib/schedule");
+  setInterval(() => void runDue().catch((err) => console.error("Repeat check failed:", err)), 30_000).unref();
 }

@@ -45,9 +45,9 @@ jobs:
           DONEONCE_SMOKE: "1"
         run: |
           case "$RUNNER_OS" in
-            Windows) out=$(timeout 120 release/win-unpacked/DoneOnce.exe 2>&1 | cat) ;;
-            macOS) out=$(release/mac*/DoneOnce.app/Contents/MacOS/DoneOnce 2>&1) ;;
-            Linux) sudo apt-get install -y xvfb >/dev/null; out=$(timeout 120 xvfb-run -a release/linux-unpacked/doneonce --no-sandbox 2>&1) ;;
+            Windows) out=$(timeout 120 release/win-unpacked/Dohoro.exe 2>&1 | cat) ;;
+            macOS) out=$(release/mac*/Dohoro.app/Contents/MacOS/Dohoro 2>&1) ;;
+            Linux) sudo apt-get install -y xvfb >/dev/null; out=$(timeout 120 xvfb-run -a release/linux-unpacked/dohoro --no-sandbox 2>&1) ;;
           esac
           echo "$out"
           grep -q "SMOKE Home" <<< "$out"
@@ -76,5 +76,5 @@ jobs:
           if gh release view "$version" >/dev/null 2>&1; then
             gh release upload "$version" files/* --clobber
           else
-            gh release create "$version" files/* --target "$GITHUB_SHA" --title "DoneOnce $version" --notes-file docs/RELEASE_NOTES.md
+            gh release create "$version" files/* --target "$GITHUB_SHA" --title "Dohoro $version" --notes-file docs/RELEASE_NOTES.md
           fi

@@ -13,5 +13,5 @@ $("start").onclick = async () => {
 };
 $("stop").onclick = async () => {
   await call({ type: "stop" });
-  show("Stopped. Now press Stop and Compile in DoneOnce.");
+  show("Stopped. Now press Stop and Compile in Dohoro.");
 };

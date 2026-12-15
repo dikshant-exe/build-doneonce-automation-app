@@ -1,4 +1,4 @@
-DoneOnce includes the open-source software below, each under its own licence.
+Dohoro includes the open-source software below, each under its own licence.
 The desktop app is built with Electron; its notices are in the app's install folder.
 
 @libsql/client 0.18.0

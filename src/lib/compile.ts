@@ -39,7 +39,7 @@ export function inferInput(e: RecordedEvent): InferredInput {
   const value = e.value ?? "";
 
   if (e.type === "upload") {
-    return { id: "file", label: label || "File", type: "string", example: value, help: "A file name from your DoneOnce Files folder (see the Email page)." };
+    return { id: "file", label: label || "File", type: "string", example: value, help: "A file name from your Dohoro Files folder (see the Email page)." };
   }
   if (e.type === "select" && /attach|invoice|file|document/i.test(hay)) {
     return {
@@ -390,7 +390,7 @@ export function compileRecording(opts: {
     steps,
     preconditions: [
       { kind: "origin-allowlist", detail: `Runner may only open: ${[...origins].join(", ")}` },
-      { kind: "session-free", detail: "Passwords and cookies are never recorded. Real sites use the sign-in saved in the DoneOnce browser." },
+      { kind: "session-free", detail: "Passwords and cookies are never recorded. Real sites use the sign-in saved in the Dohoro browser." },
     ],
     postconditions: hasDraft
       ? [

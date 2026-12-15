@@ -74,7 +74,7 @@ export default function TeachPage() {
     try {
       await call("/api/browser", { action, url: site });
     } catch (err) {
-      setError(err instanceof TypeError ? "Can’t reach DoneOnce." : (err as Error).message);
+      setError(err instanceof TypeError ? "Can’t reach Dohoro." : (err as Error).message);
     }
   }
 
@@ -237,7 +237,7 @@ export default function TeachPage() {
                 >
                   Open portal to demonstrate ↗
                 </a>}
-                {!session.startUrl && <span className="ml-auto text-sm">Do the task in the DoneOnce browser window, then press Stop.</span>}
+                {!session.startUrl && <span className="ml-auto text-sm">Do the task in the Dohoro browser window, then press Stop.</span>}
               </div>
             )}
             {error && <p className="text-sm text-red-700">{error}</p>}

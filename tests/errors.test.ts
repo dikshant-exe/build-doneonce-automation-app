@@ -87,7 +87,7 @@ describe("errors and housekeeping", () => {
       await page.route("**/api/**", (r) => r.abort());
       for (const path of ["/inbox", "/teach", "/runs/new", "/runs", "/email"]) {
         await page.goto(BASE + path);
-        await page.getByText("Can’t reach DoneOnce. Check that it is still running; this page").waitFor({ timeout: 8000 });
+        await page.getByText("Can’t reach Dohoro. Check that it is still running; this page").waitFor({ timeout: 8000 });
       }
       assert.deepEqual(crashes, []);
     } finally {

@@ -72,7 +72,7 @@
   window.__donceRecorder = true;
 
   const badge = document.createElement("div");
-  badge.textContent = "● DoneOnce recording";
+  badge.textContent = "● Dohoro recording";
   badge.style.cssText = "position:fixed;right:12px;bottom:12px;z-index:2147483647;background:#b91c1c;color:#fff;font:600 12px system-ui;padding:6px 10px;border-radius:999px;pointer-events:none";
   document.documentElement.append(badge);
 

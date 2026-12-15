@@ -10,7 +10,7 @@ export function normaliseUrl(raw: string): string {
   return url.toString();
 }
 
-/** Open the DoneOnce browser at a site and record what the user does there. */
+/** Open the Dohoro browser at a site and record what the user does there. */
 export async function startWebRecording(recordingId: string, startUrl: string) {
   const context = await openProfile("teaching");
   try {

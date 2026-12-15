@@ -4,7 +4,7 @@ import RecorderBridge from "@/components/RecorderBridge";
 
 export const metadata = {
   title: "Sample client portal (simulation)",
-  description: "Local synthetic client portal used by the DoneOnce demonstration.",
+  description: "Local synthetic client portal used by the Dohoro demonstration.",
 };
 
 export default function PortalLayout({ children }: { children: ReactNode }) {
@@ -22,7 +22,7 @@ export default function PortalLayout({ children }: { children: ReactNode }) {
           <nav className="flex items-center gap-4 text-sm">
             <Link href="/portal" className="text-stone-600 hover:text-stone-900">Clients</Link>
             <Link href="/mailbox" className="text-stone-600 hover:text-stone-900">Simulated mailbox</Link>
-            <Link href="/" className="text-stone-600 hover:text-stone-900">DoneOnce</Link>
+            <Link href="/" className="text-stone-600 hover:text-stone-900">Dohoro</Link>
           </nav>
         </div>
       </header>

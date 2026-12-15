@@ -46,7 +46,7 @@ function Setup() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    fetch("/api/workflows").then((r) => r.json()).then((d) => setWorkflows(d.workflows ?? [])).catch(() => setError("Could not load your workflows. Check that DoneOnce is still running."));
+    fetch("/api/workflows").then((r) => r.json()).then((d) => setWorkflows(d.workflows ?? [])).catch(() => setError("Could not load your workflows. Check that Dohoro is still running."));
   }, []);
 
   useEffect(() => {
@@ -60,7 +60,7 @@ function Setup() {
         for (const i of d.spec.inputs) defaults[i.id] = i.example ?? "";
         setSingle(defaults);
       })
-      .catch(() => setError("Could not load this workflow. Check that DoneOnce is still running."));
+      .catch(() => setError("Could not load this workflow. Check that Dohoro is still running."));
   }, [workflowId]);
 
   const runPreflight = useCallback(
@@ -75,7 +75,7 @@ function Setup() {
       }).catch(() => null);
       const data = await res?.json().catch(() => null);
       if (!res?.ok || !data) {
-        setError(data?.error ?? "Could not check the file. Is DoneOnce still running?");
+        setError(data?.error ?? "Could not check the file. Is Dohoro still running?");
         return;
       }
       setError("");

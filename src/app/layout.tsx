@@ -5,7 +5,7 @@ import Nav from "@/components/Nav";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "DoneOnce",
+  title: "Dohoro",
   description: "Show a browser task once, then repeat it for a whole list. Runs on your computer.",
 };
 

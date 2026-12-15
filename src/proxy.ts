@@ -18,12 +18,12 @@ const refuse = (status: number, error: string) => NextResponse.json({ error }, {
  */
 export function proxy(req: NextRequest) {
   const host = req.headers.get("host") ?? "";
-  if (!LOOPBACK.has(host.replace(/:\d+$/, ""))) return refuse(403, "DoneOnce only answers on localhost.");
+  if (!LOOPBACK.has(host.replace(/:\d+$/, ""))) return refuse(403, "Dohoro only answers on localhost.");
 
   const { pathname } = req.nextUrl;
   // The automation browser may use the sample portal and nothing else of ours.
   if (req.headers.has("x-doneonce-runner") && !RUNNER_PATHS.test(pathname)) {
-    return refuse(403, "A workflow cannot control DoneOnce itself.");
+    return refuse(403, "A workflow cannot control Dohoro itself.");
   }
   // The desktop app: nothing is readable or writable without its own token, so
   // other accounts and programs on this computer cannot use your data.
@@ -34,7 +34,7 @@ export function proxy(req: NextRequest) {
     return NextResponse.next();
   }
   if (process.env.DONEONCE_STRICT && !authorised && !OPEN_PATHS.test(pathname)) {
-    return refuse(401, "Open DoneOnce from its app window, or send its access token.");
+    return refuse(401, "Open Dohoro from its app window, or send its access token.");
   }
   if (origin && origin !== `http://${host}`) return refuse(403, "Cross-origin requests are not accepted.");
   if (["GET", "HEAD", "OPTIONS"].includes(req.method) || origin) return NextResponse.next();

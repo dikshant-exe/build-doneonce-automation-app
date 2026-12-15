@@ -11,6 +11,10 @@ const serverDir = app.isPackaged ? join(process.resourcesPath, "server") : join(
 let server;
 let win;
 
+// The app used to be called DoneOnce. Keep using that folder if it has your data.
+const oldData = join(app.getPath("appData"), "DoneOnce");
+if (existsSync(oldData) && !existsSync(join(app.getPath("appData"), "Dohoro", "data"))) app.setPath("userData", oldData);
+
 /** Lets your own scripts and MCP clients talk to the app. Made once, kept private. */
 function token() {
   const file = join(app.getPath("userData"), "token.txt");
@@ -38,7 +42,7 @@ function startServer() {
   server.stderr.pipe(log);
   server.on("exit", (code) => {
     if (app.isQuitting) return;
-    dialog.showErrorBox("DoneOnce stopped", `The local server closed (code ${code}). Is DoneOnce already running? Details are in server.log in ${app.getPath("userData")}.`);
+    dialog.showErrorBox("Dohoro stopped", `The local server closed (code ${code}). Is Dohoro already running? Details are in server.log in ${app.getPath("userData")}.`);
     app.quit();
   });
 }
@@ -101,7 +105,7 @@ else {
     try {
       startServer();
       await waitForServer();
-      win = new BrowserWindow({ width: 1280, height: 860, minWidth: 420, title: "DoneOnce", autoHideMenuBar: true });
+      win = new BrowserWindow({ width: 1280, height: 860, minWidth: 420, title: "Dohoro", autoHideMenuBar: true });
       // Only this window carries the token, and only to our own server.
       win.webContents.session.webRequest.onBeforeSendHeaders({ urls: [`${URL_BASE}/*`] }, (details, callback) => {
         callback({ requestHeaders: { ...details.requestHeaders, Authorization: `Bearer ${token()}` } });
@@ -114,7 +118,7 @@ else {
         app.quit();
       }
     } catch (err) {
-      dialog.showErrorBox("DoneOnce could not start", String(err?.message ?? err));
+      dialog.showErrorBox("Dohoro could not start", String(err?.message ?? err));
       app.quit();
     }
   });

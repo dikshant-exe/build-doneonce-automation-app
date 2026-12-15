@@ -1,7 +1,13 @@
+## New in 0.5.0
+
+- **New name: Dohoro** (Nepali for "again"). It was called DoneOnce, which another product already uses. Your saved data carries over.
+- **Repeat:** run a workflow every day or week while the app is open. Steps that ask first still wait for you.
+- **Erase my data:** one button in Settings.
+
 ## New in 0.4.0
 
 **Security**
-- A shared workflow can no longer open files on your computer or control DoneOnce itself, and every click in it asks first.
+- A shared workflow can no longer open files on your computer or control Dohoro itself, and every click in it asks first.
 - The desktop app now needs its own private token for everything, so other accounts and programs on your computer cannot use it.
 - Exported results cannot run as spreadsheet formulas. Odd input is rejected cleanly.
 
@@ -36,7 +42,7 @@ Safety fixes. Please update.
 
 | Computer | File |
 | --- | --- |
-| Windows | `DoneOnce-Setup-….exe` |
+| Windows | `Dohoro-Setup-….exe` |
 | Mac with Apple chip (M1 or newer) | `…-mac-arm64.dmg` |
 | Older Intel Mac | `…-mac-x64.dmg` |
 | Linux | `….AppImage` |
@@ -47,4 +53,4 @@ The app is not code-signed, so your computer will warn you the first time:
 
 - **Windows:** "More info" → "Run anyway".
 - **Mac:** open it once, then System Settings → Privacy & Security → "Open Anyway".
-- **Linux:** `chmod +x DoneOnce*.AppImage` first.
+- **Linux:** `chmod +x Dohoro*.AppImage` first.

@@ -45,7 +45,7 @@ export default async function HomePage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">Home</h1>
-          <p className="mt-1 text-sm text-[var(--ink-soft)]">Do a browser task once while DoneOnce watches, then repeat it for a whole list.</p>
+          <p className="mt-1 text-sm text-[var(--ink-soft)]">Do a browser task once while Dohoro watches, then repeat it for a whole list.</p>
         </div>
         <Btn href="/teach">Teach a task</Btn>
       </div>

@@ -335,7 +335,7 @@ async function runStep(step: WorkflowStep, ctx: ExecContext): Promise<ExecResult
       const { value, missing } = boundValue(step, inputs);
       if (missing.length) throw new StepError({ code: "missing-input", message: `No file chosen for ${missing.join(", ")}.` });
       const file = userFile(value);
-      if (!file) throw new StepError({ code: "missing-attachment", message: `"${value}" is not in your DoneOnce Files.`, hint: "Upload it on the Email page, then use its exact name." });
+      if (!file) throw new StepError({ code: "missing-attachment", message: `"${value}" is not in your Dohoro Files.`, hint: "Upload it on the Email page, then use its exact name." });
       const match = await firstMatch(page, step.locators);
       if (!match) throw new StepError({ code: "locator-not-found", message: `Could not find the file field for "${step.label}".`, evidence: await captureEvidence(page) });
       await match.locator.setInputFiles(file, { timeout: step.timeoutMs });

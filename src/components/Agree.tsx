@@ -26,7 +26,7 @@ export default function Agree() {
         <ul className="list-disc space-y-1 pl-5">
           <li>Only automate websites and accounts you are allowed to. Some websites forbid it.</li>
           <li>Email only people who expect to hear from you.</li>
-          <li>DoneOnce comes with no warranty. You check and approve what it does.</li>
+          <li>Dohoro comes with no warranty. You check and approve what it does.</li>
           <li>Your data stays on your computer.</li>
         </ul>
         <label className="flex items-start gap-2">

@@ -22,7 +22,7 @@ async function firstAvailable<T>(launch: (channel: LaunchOptions["channel"]) => 
 /**
  * Mark requests from an automation browser to this computer. The server only lets
  * them reach the sample portal (src/proxy.ts), so a workflow or a website can
- * never drive DoneOnce itself, for example to approve its own actions.
+ * never drive Dohoro itself, for example to approve its own actions.
  */
 export async function fence(context: BrowserContext) {
   await context.route(
@@ -48,7 +48,7 @@ export const profileOwner = () => state.__donceProfile?.owner ?? null;
 
 export async function openProfile(owner: string): Promise<BrowserContext> {
   if (state.__donceProfile) {
-    throw new Error(`The DoneOnce browser is already in use (${state.__donceProfile.owner}). Close it or wait for it to finish.`);
+    throw new Error(`The Dohoro browser is already in use (${state.__donceProfile.owner}). Close it or wait for it to finish.`);
   }
   const held = { owner, context: null as unknown as BrowserContext };
   state.__donceProfile = held;

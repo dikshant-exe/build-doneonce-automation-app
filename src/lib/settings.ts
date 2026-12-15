@@ -29,6 +29,7 @@ const Settings = z.object({
   acceptedTerms: z.object({ version: z.string(), at: z.string() }).optional(),
   /** People who asked not to be emailed. Lower case. */
   doNotEmail: z.array(z.string()).optional(),
+  schedules: z.record(z.string(), z.record(z.string(), z.unknown())).optional(),
 });
 
 export type SmtpSettings = z.infer<typeof Smtp>;
@@ -81,10 +82,10 @@ export function saveSettings(input: { smtp?: unknown; ai?: unknown }) {
     if (!ai.apiKey && current.ai && new URL(current.ai.baseUrl).origin === url.origin) ai.apiKey = current.ai.apiKey;
     next.ai = ai;
   }
-  write(next);
+  writeSettings(next);
 }
 
-function write(next: Settings) {
+export function writeSettings(next: Settings) {
   writeFileSync(file(), JSON.stringify(next, null, 2), { mode: 0o600 });
   chmodSync(file(), 0o600);
 }
@@ -92,12 +93,12 @@ function write(next: Settings) {
 export const termsAccepted = () => Boolean(process.env.DONEONCE_ACCEPTED) || readSettings().acceptedTerms?.version === LEGAL_VERSION;
 
 export function acceptTerms() {
-  write({ ...readSettings(), acceptedTerms: { version: LEGAL_VERSION, at: new Date().toISOString() } });
+  writeSettings({ ...readSettings(), acceptedTerms: { version: LEGAL_VERSION, at: new Date().toISOString() } });
 }
 
 export const doNotEmail = () => readSettings().doNotEmail ?? [];
 
 export function saveDoNotEmail(text: string) {
   const list = [...new Set(text.split(/[\s,;]+/).map((a) => a.trim().toLowerCase()).filter((a) => a.includes("@")))];
-  write({ ...readSettings(), doNotEmail: list.slice(0, 5000) });
+  writeSettings({ ...readSettings(), doNotEmail: list.slice(0, 5000) });
 }

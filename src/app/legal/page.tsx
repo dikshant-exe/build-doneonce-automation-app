@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { LEGAL_VERSION, PRIVACY, TERMS, type Section } from "@/lib/legal";
 
-export const metadata: Metadata = { title: "Terms and privacy – DoneOnce" };
+export const metadata: Metadata = { title: "Terms and privacy – Dohoro" };
 
 const Part = ({ title, sections }: { title: string; sections: Section[] }) => (
   <section className="space-y-4">
@@ -23,7 +23,7 @@ export default function LegalPage() {
       <div>
         <h1 className="text-2xl font-semibold">Terms and privacy</h1>
         <p className="mt-1 text-sm text-[var(--ink-soft)]">
-          Version {LEGAL_VERSION}. DoneOnce uses other open-source software:{" "}
+          Version {LEGAL_VERSION}. Dohoro uses other open-source software:{" "}
           <a className="underline" href="/third-party-notices.txt">licences and notices</a>.
         </p>
       </div>

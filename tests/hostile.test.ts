@@ -39,7 +39,7 @@ describe("hostile input", () => {
     assert.equal(out.spec.inputs[0]!.pattern, undefined);
   });
 
-  it("stops the automation browser from using DoneOnce itself", async () => {
+  it("stops the automation browser from using Dohoro itself", async () => {
     const marked = { "x-doneonce-runner": "1", origin: BASE };
     assert.equal((await send("/api/email", { action: "send" }, marked)).status, 403);
     assert.equal((await fetch(`${BASE}/settings`, { headers: marked })).status, 403);

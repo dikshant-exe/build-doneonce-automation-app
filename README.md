@@ -1,6 +1,6 @@
-# DoneOnce
+# Dohoro
 
-Do a browser task once while DoneOnce watches. Then repeat it for a whole list.
+Do a browser task once while Dohoro watches. Then repeat it for a whole list.
 It runs on your own computer.
 
 **[Website](https://dikshant-exe.github.io/build-doneonce-automation-app/)** · **[Download](../../releases/latest)**
@@ -13,7 +13,7 @@ Get the app from the **[Releases page](../../releases/latest)**. You also need G
 
 | Computer | File |
 | --- | --- |
-| Windows | `DoneOnce-Setup-….exe` |
+| Windows | `Dohoro-Setup-….exe` |
 | Mac with Apple chip | `…-mac-arm64.dmg` |
 | Intel Mac | `…-mac-x64.dmg` |
 | Linux | `….AppImage` |
@@ -26,7 +26,7 @@ Windows: **More info → Run anyway**. Mac: **System Settings → Privacy & Secu
 **Repeat a website task**
 
 1. **Teach a task** → under "record a real website", enter the address.
-   If it needs a login, press **Sign in first**. You type your password into the browser window, never into DoneOnce.
+   If it needs a login, press **Sign in first**. You type your password into the browser window, never into Dohoro.
 2. Do the task once, then press Stop and Compile.
 3. Check the steps.
 4. Run it once, or on a CSV file.
