@@ -76,6 +76,11 @@ describe("real email and AI suggestions", () => {
     assert.equal((await api("/api/settings", { smtp: { ...account, password: "" } })).status, 200);
     assert.equal((await api("/api/settings", { smtp: { ...account, host: "mail.evil.example", password: "" } })).status, 400);
     assert.equal((await api("/api/settings", { action: "test-email" })).status, 200);
+    const before = received.length;
+    assert.equal((await api("/api/settings", { action: "send-test" })).status, 200);
+    assert.equal(received.length, before + 1);
+    assert.equal((received.at(-1)!.to as any).text, "sen@example.com", "only ever to yourself");
+    received.pop(); // later checks count the mail they send
     assert.equal(received.length, 0);
   });
 

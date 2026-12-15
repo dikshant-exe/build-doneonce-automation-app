@@ -102,6 +102,9 @@ export default function SettingsPage() {
             <Btn variant="ghost" onClick={() => void run(async () => (await call("/api/settings", { action: "test-email" }), "Signed in. No email was sent."))}>
               Test sign-in
             </Btn>
+            <Btn variant="ghost" onClick={() => void run(async () => (await call("/api/settings", { action: "send-test" }), "Test email sent to yourself. Check your inbox."))}>
+              Email myself a test
+            </Btn>
             <Btn variant="quiet" onClick={() => void save({ smtp: null }).then(() => (setSmtp({ ...EMPTY_SMTP })))}>Remove</Btn>
           </div>
         </form>

@@ -1,3 +1,8 @@
+## New in 0.5.1
+
+- **Email myself a test:** a button in Settings that sends one email to your own address, so you can check your email account works.
+- Fixed faint text in the sample portal header.
+
 ## New in 0.5.0
 
 - **New name: Dohoro** (Nepali for "again"). It was called DoneOnce, which another product already uses. Your saved data carries over.

@@ -18,6 +18,17 @@ export async function POST(req: Request) {
       await transportFor(mailSettings()).verify(); // signs in; sends nothing
       return NextResponse.json({ ok: true });
     }
+    if (body.action === "send-test") {
+      // Only ever to your own address, and only when you press the button.
+      const s = mailSettings();
+      await transportFor(s).sendMail({
+        from: s.fromName ? { name: s.fromName.replace(/[\r\n]/g, " "), address: s.fromAddress } : s.fromAddress,
+        to: s.fromAddress,
+        subject: "Dohoro test email",
+        text: "If you can read this, Dohoro can send email from your account.",
+      });
+      return NextResponse.json({ ok: true });
+    }
     if (typeof (body as { doNotEmail?: unknown }).doNotEmail === "string") saveDoNotEmail((body as { doNotEmail: string }).doNotEmail);
     else saveSettings(body);
     return NextResponse.json(publicSettings());
