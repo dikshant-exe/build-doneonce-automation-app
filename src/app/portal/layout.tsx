@@ -17,7 +17,7 @@ export default function PortalLayout({ children }: { children: ReactNode }) {
       <header className="border-b border-stone-200 bg-white px-5 py-4">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-4">
           <Link href="/portal" className="text-lg font-bold tracking-tight text-stone-900">
-            Harlow &amp; Reyes Studio <span className="text-stone-400">· client portal</span>
+            Harlow &amp; Reyes Studio <span className="text-stone-600">· client portal</span>
           </Link>
           <nav className="flex items-center gap-4 text-sm">
             <Link href="/portal" className="text-stone-600 hover:text-stone-900">Clients</Link>
