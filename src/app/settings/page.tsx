@@ -22,8 +22,10 @@ export default function SettingsPage() {
   const [stopList, setStopList] = useState("");
   const [word, setWord] = useState("");
   const [erased, setErased] = useState("");
+  const [storage, setStorage] = useState<{ protected: boolean; reason: string } | null>(null);
 
-  const apply = (d: { doNotEmail?: string[]; smtp: (typeof EMPTY_SMTP & { hasPassword: boolean }) | null; ai: (typeof EMPTY_AI & { hasKey: boolean }) | null }) => {
+  const apply = (d: { storage?: { protected: boolean; reason: string }; doNotEmail?: string[]; smtp: (typeof EMPTY_SMTP & { hasPassword: boolean }) | null; ai: (typeof EMPTY_AI & { hasKey: boolean }) | null }) => {
+    setStorage(d.storage ?? null);
     setStopList((d.doNotEmail ?? []).join("\n"));
     if (d.smtp) setSmtp(d.smtp);
     if (d.ai) setAi(d.ai);
@@ -54,6 +56,11 @@ export default function SettingsPage() {
     <main className="max-w-2xl space-y-6 pt-6">
       <div>
         <h1 className="text-2xl font-semibold">Settings</h1>
+        {storage && (
+          <p role="status" className="mt-1 text-sm text-[var(--ink-soft)]">
+            {storage.protected ? "Saved passwords and keys are locked with your operating system's secure store." : storage.reason}
+          </p>
+        )}
         <p className="mt-1 text-sm text-[var(--ink-soft)]">Kept in one private file on this computer. Passwords and keys are never shown again or exported.</p>
       </div>
       {notice && <p role="status" className="rounded-md border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm">{notice}</p>}

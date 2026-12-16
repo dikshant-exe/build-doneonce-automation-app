@@ -1315,7 +1315,7 @@ SOFTWARE.
 
 ----------------------------------------------------------------------
 
-nodemailer 10.6.6
+nodemailer 10.6.7
 Licence: MIT-0
 Author: Andris Reinman
 
@@ -1995,7 +1995,7 @@ SOFTWARE.
 
 ----------------------------------------------------------------------
 
-tailwindcss 4.1.17
+tailwindcss 4.3.5
 Licence: MIT
 
 MIT License

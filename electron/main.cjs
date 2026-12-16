@@ -1,5 +1,5 @@
 /** The desktop app: starts the local server on this computer only, and shows it in a window. */
-const { app, BrowserWindow, Menu, utilityProcess, shell, dialog, clipboard } = require("electron");
+const { app, BrowserWindow, Menu, utilityProcess, shell, dialog, clipboard, safeStorage, session } = require("electron");
 const { createHmac, randomBytes } = require("node:crypto");
 const { existsSync, readFileSync, writeFileSync, createWriteStream } = require("node:fs");
 const { join } = require("node:path");
@@ -22,7 +22,28 @@ function token() {
   return readFileSync(file, "utf8").trim();
 }
 
+/**
+ * The key that locks saved passwords. It is random, and it is stored only after the
+ * operating system's own secure store has locked it (Windows, macOS Keychain,
+ * Linux Secret Service). Returns null when that store is not really available.
+ */
+function vaultKey() {
+  try {
+    if (!safeStorage.isEncryptionAvailable()) return null;
+    // On Linux without a keyring Electron falls back to a fixed built-in password. That is not protection.
+    if (process.platform === "linux" && ["basic_text", "unknown"].includes(safeStorage.getSelectedStorageBackend())) return null;
+    const file = join(app.getPath("userData"), "vault.key");
+    if (existsSync(file)) return safeStorage.decryptString(readFileSync(file));
+    const key = randomBytes(32).toString("base64");
+    writeFileSync(file, safeStorage.encryptString(key), { mode: 0o600 });
+    return key;
+  } catch {
+    return null; // for example the keychain was locked or reset: say so, do not pretend
+  }
+}
+
 function startServer() {
+  const key = vaultKey();
   const log = createWriteStream(join(app.getPath("userData"), "server.log"));
   server = utilityProcess.fork(join(serverDir, "server.js"), [], {
     cwd: serverDir,
@@ -35,6 +56,7 @@ function startServer() {
       DONEONCE_DATA: join(app.getPath("userData"), "data"),
       DONEONCE_TOKEN: token(),
       DONEONCE_STRICT: "1",
+      ...(key ? { DONEONCE_KEY: key } : { DONEONCE_KEY_STATE: "unavailable" }),
       NEXT_TELEMETRY_DISABLED: "1",
     },
   });
@@ -63,6 +85,7 @@ async function waitForServer() {
 const isOurs = (url) => url === URL_BASE || url.startsWith(`${URL_BASE}/`);
 
 function lockDown(contents) {
+  contents.on("will-attach-webview", (event) => event.preventDefault());
   // Only our own pages open inside the app; other links go to your normal browser.
   contents.setWindowOpenHandler(({ url }) => {
     if (isOurs(url)) return { action: "allow", overrideBrowserWindowOptions: { autoHideMenuBar: true } };
@@ -77,6 +100,11 @@ function lockDown(contents) {
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on("web-contents-created", (_e, contents) => lockDown(contents));
+  // Pages get no camera, microphone, location or anything else. Only copying and approval notifications are allowed.
+  app.whenReady().then(() => {
+    session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => callback(permission === "clipboard-sanitized-write" || permission === "notifications"));
+    session.defaultSession.setPermissionCheckHandler((_wc, permission) => permission === "clipboard-sanitized-write" || permission === "notifications");
+  });
   app.on("second-instance", () => {
     win?.restore();
     win?.focus();
@@ -105,7 +133,15 @@ else {
     try {
       startServer();
       await waitForServer();
-      win = new BrowserWindow({ width: 1280, height: 860, minWidth: 420, title: "Dohoro", autoHideMenuBar: true });
+      win = new BrowserWindow({
+        width: 1280,
+        height: 860,
+        minWidth: 420,
+        title: "Dohoro",
+        autoHideMenuBar: true,
+        // Spelled out, so a future Electron default cannot weaken them. No page gets Node.
+        webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: false, webSecurity: true, allowRunningInsecureContent: false },
+      });
       // Only this window carries the token, and only to our own server.
       win.webContents.session.webRequest.onBeforeSendHeaders({ urls: [`${URL_BASE}/*`] }, (details, callback) => {
         callback({ requestHeaders: { ...details.requestHeaders, Authorization: `Bearer ${token()}` } });

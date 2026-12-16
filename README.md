@@ -65,8 +65,9 @@ Two example packages you can import are in [`examples/`](examples).
 - Some sites forbid automation in their terms. Check before you use it on them.
 - If a connection drops while sending, the email is marked **uncertain** and is never resent on its own.
 - Email was tested against a local test server, and AI against a stand-in, not against live providers.
-- Passwords and keys are saved in a private file on your computer, not encrypted.
-  The browser profile keeps you signed in to sites, so protect your computer account.
+- Your email password and AI key are encrypted with your operating system's secure store in the desktop app.
+  If your computer has none (some Linux setups) or you run from the code, they are not encrypted, and Settings says so.
+  Website sign-ins live in the Dohoro browser's own profile and are not encrypted by Dohoro, so protect your computer account.
 
 Details: [docs/CAPABILITIES.md](docs/CAPABILITIES.md).
 

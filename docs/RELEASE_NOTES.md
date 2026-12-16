@@ -1,3 +1,10 @@
+## New in 0.7.0
+
+- **Saved passwords are encrypted.** In the desktop app your email password and AI key are locked with a key held by your operating system (Windows, macOS Keychain, Linux Secret Service). Older saved passwords are locked automatically. If your computer has no secure store, Settings says passwords are not encrypted instead of pretending.
+- **Tighter desktop window:** pages get no camera, microphone or location, and embedded web views are blocked.
+- **Safer "unclear save" check:** when a save gets no confirmation, Dohoro now waits a few seconds for a slow save to appear before deciding a retry is safe.
+- Privacy notice updated to match (you will be asked to agree again).
+
 ## New in 0.6.1
 
 - **Example packages now run anywhere:** an example made on another port is pointed at your own sample portal when imported. Before, it could not run in the desktop app.

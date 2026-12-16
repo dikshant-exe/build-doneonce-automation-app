@@ -454,7 +454,14 @@ class RunExecutor {
     const to = String(form?.to ?? inputs.recipient ?? "");
     const subject = String(form?.subject ?? inputs.subject ?? "");
     const body = String(form?.body ?? inputs.message ?? "");
-    const existing = to && subject ? await findMatchingDraft(to, subject, body, since).catch(() => null) : null;
+    let existing = to && subject ? await findMatchingDraft(to, subject, body, since).catch(() => null) : null;
+    // A slow save may land after the page gave up waiting. Looking once, too early, would
+    // wrongly say it is safe to retry. If the action ran at all, give it time to show up.
+    const actionRan = !["locator-not-found", "ambiguous-target"].includes(shape.code);
+    for (let i = 0; actionRan && !existing && to && subject && i < 16; i++) {
+      await sleep(500);
+      existing = await findMatchingDraft(to, subject, body, since).catch(() => null);
+    }
 
     if (existing) {
       await patchStep(stepRowId, {

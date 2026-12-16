@@ -9,7 +9,7 @@ import { logError } from "../src/lib/log";
 import { proxy } from "../src/proxy";
 import { isDue } from "../src/lib/schedule";
 import { LEGAL_VERSION } from "../src/lib/legal";
-import { acceptTerms, readSettings, termsAccepted } from "../src/lib/settings";
+import { acceptTerms, publicSettings, readSettings, saveSettings, termsAccepted } from "../src/lib/settings";
 
 // The desktop app's rule: no token, nothing.
 describe("desktop access", () => {
@@ -70,5 +70,42 @@ describe("error log", () => {
     const text = readFileSync(join(dir, "logs", "app.log"), "utf8");
     assert.match(text, /Send failed/);
     assert.doesNotMatch(text, /hunter2|abc\.def|sk-abcdef/);
+  });
+});
+
+describe("saved passwords", () => {
+  const smtp = { host: "mail.example.com", port: 587, secure: false, user: "sen", password: "hunter2-secret", fromName: "Sen", fromAddress: "sen@example.com" };
+  const onDisk = () => readFileSync(join(process.env.DONEONCE_DATA!, "settings.json"), "utf8");
+
+  it("are locked on disk with the key, and still work in the app", () => {
+    process.env.DONEONCE_DATA = mkdtempSync(join(tmpdir(), "vault-"));
+    process.env.DONEONCE_KEY = Buffer.alloc(32, 7).toString("base64");
+    saveSettings({ smtp });
+    assert.doesNotMatch(onDisk(), /hunter2-secret/);
+    assert.match(onDisk(), /enc:v1:/);
+    assert.equal(readSettings().smtp?.password, "hunter2-secret");
+    assert.equal(publicSettings().storage.protected, true);
+    assert.equal(JSON.stringify(publicSettings()).includes("hunter2"), false);
+  });
+
+  it("an older plaintext password is locked the next time the keychain is there", () => {
+    process.env.DONEONCE_DATA = mkdtempSync(join(tmpdir(), "vault-"));
+    delete process.env.DONEONCE_KEY;
+    saveSettings({ smtp });
+    assert.match(onDisk(), /hunter2-secret/);
+    assert.equal(publicSettings().storage.protected, false);
+    process.env.DONEONCE_KEY = Buffer.alloc(32, 7).toString("base64");
+    assert.equal(readSettings().smtp?.password, "hunter2-secret");
+    assert.doesNotMatch(onDisk(), /hunter2-secret/);
+  });
+
+  it("cannot be unlocked with another key, and the app asks for the password again", () => {
+    process.env.DONEONCE_DATA = mkdtempSync(join(tmpdir(), "vault-"));
+    process.env.DONEONCE_KEY = Buffer.alloc(32, 7).toString("base64");
+    saveSettings({ smtp });
+    process.env.DONEONCE_KEY = Buffer.alloc(32, 9).toString("base64");
+    assert.equal(readSettings().smtp?.password, "");
+    assert.equal(publicSettings().smtp?.hasPassword, false);
+    delete process.env.DONEONCE_KEY;
   });
 });

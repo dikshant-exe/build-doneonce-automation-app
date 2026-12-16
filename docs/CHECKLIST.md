@@ -13,5 +13,6 @@
 - [x] Real websites with sign-in (tested on a small local test site only)
 - [x] Repeat on a schedule, erase my data, terms and privacy
 - [ ] Tested against a real mail provider, a real AI provider and a public website
-- [ ] Encrypting saved passwords with the operating system's keychain
+- [x] Email password and AI key encrypted with the operating system's secure store (desktop app; not yet tested on real Windows or Mac)
+- [ ] Encrypting the browser profile's website sign-ins
 - [ ] Signed installers and automatic updates

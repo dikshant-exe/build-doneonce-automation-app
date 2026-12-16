@@ -1,5 +1,5 @@
 /** The terms and privacy notice. The app, the website and LICENSE are all made from this file. */
-export const LEGAL_VERSION = "2026-12-14.2";
+export const LEGAL_VERSION = "2026-12-16";
 export const OWNER = "dikshant-exe";
 export const CONTACT_URL = "https://github.com/dikshant-exe/build-doneonce-automation-app/issues";
 
@@ -65,7 +65,7 @@ export const PRIVACY: Section[] = [
     title: "What is stored on your computer",
     text: [
       "Your recorded workflows (including example values you typed while teaching), run history and page details kept to explain errors, lists and files you add, emails you prepare, and the Dohoro browser’s website sign-ins.",
-      "Your email password and AI key are kept in a settings file that only your computer account is meant to read. They are not encrypted, so protect your computer account. Password fields are not recorded while teaching.",
+      "Your email password and AI key are kept in a settings file that only your computer account is meant to read. In the desktop app they are also encrypted, with a key held by your operating system (Windows, macOS Keychain or Linux Secret Service). If your computer has no secure store, or you run Dohoro from the code, they are not encrypted, and Settings says so. Website sign-ins are kept by the Dohoro browser in its own profile folder and are not encrypted by Dohoro, so protect your computer account. Password fields are not recorded while teaching.",
       "Delete runs and workflows in the app, sign out of all websites in Settings, or use “Erase my data” in Settings to remove everything.",
     ],
   },

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { LEGAL_VERSION } from "@/lib/legal";
 import { dataDir } from "@/lib/paths";
+import { isSealed, open, seal, vaultState } from "@/lib/vault";
 
 /**
  * Your mail and AI settings. Kept in one private file in the data folder —
@@ -38,19 +39,35 @@ export type Settings = z.infer<typeof Settings>;
 
 const file = () => join(dataDir(), "settings.json");
 
+/** Secrets are unlocked in memory only, and locked again whenever the file is written. */
+function unlock(s: Settings): Settings {
+  return {
+    ...s,
+    ...(s.smtp ? { smtp: { ...s.smtp, password: open(s.smtp.password) } } : {}),
+    ...(s.ai ? { ai: { ...s.ai, apiKey: open(s.ai.apiKey) } } : {}),
+  };
+}
+
 export function readSettings(): Settings {
   if (!existsSync(file())) return {};
+  let stored: Settings;
   try {
-    return Settings.parse(JSON.parse(readFileSync(file(), "utf8")));
+    stored = Settings.parse(JSON.parse(readFileSync(file(), "utf8")));
   } catch {
     renameSync(file(), `${file()}.damaged`); // keep it for you, start clean
     return {};
   }
+  const plain = unlock(stored);
+  // A password saved before the keychain was available gets locked the next time we can.
+  const loose = (stored.smtp?.password && !isSealed(stored.smtp.password)) || (stored.ai?.apiKey && !isSealed(stored.ai.apiKey));
+  if (loose && vaultState().protected) writeSettings(plain);
+  return plain;
 }
 
 export function publicSettings() {
   const { smtp, ai, doNotEmail = [] } = readSettings();
   return {
+    storage: vaultState(),
     doNotEmail,
     smtp: smtp ? { ...smtp, password: "", hasPassword: Boolean(smtp.password) } : null,
     ai: ai ? { ...ai, apiKey: "", hasKey: Boolean(ai.apiKey) } : null,
@@ -86,7 +103,12 @@ export function saveSettings(input: { smtp?: unknown; ai?: unknown }) {
 }
 
 export function writeSettings(next: Settings) {
-  writeFileSync(file(), JSON.stringify(next, null, 2), { mode: 0o600 });
+  const locked: Settings = {
+    ...next,
+    ...(next.smtp ? { smtp: { ...next.smtp, password: seal(next.smtp.password) } } : {}),
+    ...(next.ai ? { ai: { ...next.ai, apiKey: seal(next.ai.apiKey) } } : {}),
+  };
+  writeFileSync(file(), JSON.stringify(locked, null, 2), { mode: 0o600 });
   chmodSync(file(), 0o600);
 }
 
