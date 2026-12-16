@@ -94,7 +94,7 @@ At v0.7.0 `npm run test:all` ran type check, lint, unit tests, a production buil
 | --- | --- | --- | --- | --- | --- |
 | Z1 | Baseline: run tests, lint, type check, build before changes | — | VERIFIED | Baseline section | — |
 | Z2 | OS-backed storage of SMTP credentials and API keys (Windows, macOS Keychain, Linux Secret Service) | `vault.ts`, `electron/main.cjs` | PARTIAL | Encryption and migration tested in `strict.test.ts`. Packaged app starts on all three systems. Not run against a real Windows or macOS keychain | BLOCKED on real machines |
-| Z3 | Same, for **website sign-ins** | Chromium profile | MISSING | The Dohoro browser profile keeps cookies unencrypted by Dohoro. Documented, not fixed | Needs a design decision |
+| Z3 | Same, for **website sign-ins** | `profile-vault.ts`, `browser.ts` | PARTIAL | `strict.test.ts` "website sign-ins on disk": a real browser session's cookie is not readable in the saved file, survives reopening, tampering and wrong keys are refused, archive path escape refused. Plain files remain while the browser is open or after a crash until restart. Not run with a real OS keychain | BLOCKED on real machines for the keychain part |
 | Z4 | Secrets never in the frontend, logs, errors, exports | settings, `log.ts` | VERIFIED | `strict.test.ts` (public settings, log redaction); export tests | — |
 | Z5 | Secure deletion, replacement, rotation | settings, erase | PARTIAL | Replace by saving; Remove clears; Erase wipes data and uses secure delete in the database. File-level overwrite is not guaranteed on SSDs | State this honestly in docs |
 | Z6 | Explain when secure storage is unavailable | Settings | VERIFIED | Message shown and unit-tested | — |
@@ -103,7 +103,7 @@ At v0.7.0 `npm run test:all` ran type check, lint, unit tests, a production buil
 | Z9 | Local server on loopback only; token for all requests in the desktop app | `proxy.ts`, `main.cjs` | VERIFIED | `strict.test.ts`, `hostile.test.ts` | — |
 | Z10 | Unauthorised website access, cross-origin abuse, unsafe navigation | `interpreter.ts`, `imported.ts` | VERIFIED | `hostile.test.ts` (file:, javascript:, data:) | — |
 | Z11 | Untrusted workflow packages | `imported.ts` | VERIFIED | `hostile.test.ts`: every click asks first, duplicate ids refused, regex patterns dropped | — |
-| Z12 | Malicious downloaded files | `interpreter.ts` | PARTIAL | File name cleaned, saved in the run folder, never opened. No size cap, type check or scan | Add a size cap |
+| Z12 | Malicious downloaded files | `downloads.ts`, `interpreter.ts` | PARTIAL | `downloads.test.ts` (real browser, local server): ordinary file saved, file over the cap deleted, .exe and hidden `.pdf.exe` refused. No content scan; type is judged by file name only | Content check if needed |
 | Z13 | Unexpected file uploads | `interpreter.ts` | PARTIAL | Uploads in imported workflows ask first and show the target; uploads can use any file in the Files folder | Show the file name in the approval |
 | Z14 | Prompt injection from page content | `ai.ts` | PARTIAL | AI sees step and column names and the user's request, never page content or lists; its output is text only and checked. Step names can come from a page. No dedicated test | Add a test with a hostile page title |
 | Z15 | Strict action allowlist; AI never directly executable | `schema.ts` | VERIFIED | `unit` | — |

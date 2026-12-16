@@ -7,6 +7,10 @@ export async function register() {
   const { migrate } = await import("drizzle-orm/libsql/migrator");
   const { db } = await import("@/db");
   await migrate(db, { migrationsFolder: "drizzle" });
+  // A crash can leave the browser's plain sign-in folder behind. Lock it again now.
+  const { lockProfile } = await import("@/lib/profile-vault");
+  const { dataDir } = await import("@/lib/paths");
+  lockProfile(dataDir("browser-profile"));
   const { recoverOutbox } = await import("@/lib/email/outbox");
   await recoverOutbox();
   const { reconcileInterruptedRuns } = await import("@/lib/runtime/runner");

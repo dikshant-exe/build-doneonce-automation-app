@@ -22,10 +22,12 @@ export default function SettingsPage() {
   const [stopList, setStopList] = useState("");
   const [word, setWord] = useState("");
   const [erased, setErased] = useState("");
+  const [signIns, setSignIns] = useState<string>("none");
   const [storage, setStorage] = useState<{ protected: boolean; reason: string } | null>(null);
 
-  const apply = (d: { storage?: { protected: boolean; reason: string }; doNotEmail?: string[]; smtp: (typeof EMPTY_SMTP & { hasPassword: boolean }) | null; ai: (typeof EMPTY_AI & { hasKey: boolean }) | null }) => {
+  const apply = (d: { signIns?: string; storage?: { protected: boolean; reason: string }; doNotEmail?: string[]; smtp: (typeof EMPTY_SMTP & { hasPassword: boolean }) | null; ai: (typeof EMPTY_AI & { hasKey: boolean }) | null }) => {
     setStorage(d.storage ?? null);
+    setSignIns(d.signIns ?? "none");
     setStopList((d.doNotEmail ?? []).join("\n"));
     if (d.smtp) setSmtp(d.smtp);
     if (d.ai) setAi(d.ai);
@@ -170,6 +172,15 @@ export default function SettingsPage() {
 
       <Panel>
         <PanelHead title="Website sign-ins" note="The Dohoro browser stays signed in to sites so workflows can run." />
+        <p className="px-5 pt-4 text-sm text-[var(--ink-soft)]">
+          {signIns === "none"
+            ? "No website sign-ins are saved."
+            : storage?.protected
+              ? signIns === "encrypted"
+                ? "Saved sign-ins are encrypted on disk while the browser is closed."
+                : "The browser is open or stopped unexpectedly, so sign-ins are readable on disk until it closes. They are locked again when it closes or Dohoro restarts."
+              : "Saved sign-ins are stored as ordinary browser files, not encrypted, because no secure store is available here. Anyone who can read this computer's files could read them."}
+        </p>
         <div className="p-5">
           <Btn
             variant="danger"

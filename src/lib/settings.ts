@@ -1,3 +1,4 @@
+import { profileState } from "@/lib/profile-vault";
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
@@ -68,6 +69,7 @@ export function publicSettings() {
   const { smtp, ai, doNotEmail = [] } = readSettings();
   return {
     storage: vaultState(),
+    signIns: profileState(dataDir("browser-profile")),
     doNotEmail,
     smtp: smtp ? { ...smtp, password: "", hasPassword: Boolean(smtp.password) } : null,
     ai: ai ? { ...ai, apiKey: "", hasKey: Boolean(ai.apiKey) } : null,

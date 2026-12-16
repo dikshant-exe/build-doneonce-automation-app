@@ -1,5 +1,6 @@
 import { chromium, type BrowserContext, type LaunchOptions } from "playwright";
 import { dataDir } from "@/lib/paths";
+import { lockProfileWhenClosed, unlockProfile } from "@/lib/profile-vault";
 
 /** Prefer the Chrome or Edge already installed; fall back to Playwright's Chromium. */
 const CHANNELS = process.env.DONEONCE_BROWSER ? [process.env.DONEONCE_BROWSER] : ["chrome", "msedge", "chromium"];
@@ -42,7 +43,7 @@ export async function fence(context: BrowserContext) {
 export const launchClean = () => firstAvailable((channel) => chromium.launch({ channel, headless: true, args }));
 
 // The saved profile (your sign-ins) can only be open once at a time.
-const state = globalThis as typeof globalThis & { __donceProfile?: { owner: string; context: BrowserContext } | null };
+const state = globalThis as typeof globalThis & { __donceProfile?: { owner: string; context: BrowserContext } | null; __donceLocking?: Promise<unknown> };
 
 export const profileOwner = () => state.__donceProfile?.owner ?? null;
 
@@ -52,7 +53,10 @@ export async function openProfile(owner: string): Promise<BrowserContext> {
   }
   const held = { owner, context: null as unknown as BrowserContext };
   state.__donceProfile = held;
+  // The last session may still be encrypting its sign-ins. Never open a half-packed profile.
+  await state.__donceLocking?.catch(() => {});
   try {
+    unlockProfile(dataDir("browser-profile"));
     held.context = await firstAvailable((channel) =>
       chromium.launchPersistentContext(dataDir("browser-profile"), {
         channel,
@@ -70,6 +74,8 @@ export async function openProfile(owner: string): Promise<BrowserContext> {
   await fence(held.context);
   held.context.on("close", () => {
     if (state.__donceProfile === held) state.__donceProfile = null;
+    // Sign-ins are encrypted at rest whenever the browser is closed.
+    if (!state.__donceProfile) state.__donceLocking = lockProfileWhenClosed(dataDir("browser-profile"));
   });
   return held.context;
 }

@@ -67,7 +67,8 @@ Two example packages you can import are in [`examples/`](examples).
 - Email was tested against a local test server, and AI against a stand-in, not against live providers.
 - Your email password and AI key are encrypted with your operating system's secure store in the desktop app.
   If your computer has none (some Linux setups) or you run from the code, they are not encrypted, and Settings says so.
-  Website sign-ins live in the Dohoro browser's own profile and are not encrypted by Dohoro, so protect your computer account.
+  Website sign-ins are encrypted the same way while the Dohoro browser is closed. While it is open, or after a crash until the next start, they are ordinary browser files. Without a secure store they are never encrypted.
+- Downloads by a workflow are capped (50 MB, `DONEONCE_MAX_DOWNLOAD_MB`) and program files such as .exe, .msi and .sh are never saved.
 
 Details: [docs/CAPABILITIES.md](docs/CAPABILITIES.md). Honest status of every requirement: [docs/MASTER_REQUIREMENTS_AUDIT.md](docs/MASTER_REQUIREMENTS_AUDIT.md). Problems: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 

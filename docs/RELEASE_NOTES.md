@@ -1,3 +1,10 @@
+## New in 0.7.1
+
+- **Website sign-ins are encrypted on disk** while the Dohoro browser is closed, using the same operating-system key as your saved passwords. While the browser is open, or after a crash until the next start, the files are readable. Without a secure store nothing is encrypted and Settings says so.
+- **Safer downloads:** files over 50 MB are not kept, and program files (.exe, .msi, .sh and similar, including hidden second extensions) are never saved.
+- A new test covers a run that was interrupted by a crash, and a troubleshooting guide was added.
+- Privacy notice updated to match.
+
 ## New in 0.7.0
 
 - **Saved passwords are encrypted.** In the desktop app your email password and AI key are locked with a key held by your operating system (Windows, macOS Keychain, Linux Secret Service). Older saved passwords are locked automatically. If your computer has no secure store, Settings says passwords are not encrypted instead of pretending.

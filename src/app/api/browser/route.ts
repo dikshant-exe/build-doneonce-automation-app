@@ -1,7 +1,7 @@
-import { rmSync } from "node:fs";
 import { NextResponse } from "next/server";
 import { closeProfile, openProfile, profileOwner } from "@/lib/browser";
 import { dataDir } from "@/lib/paths";
+import { forgetProfile } from "@/lib/profile-vault";
 import { normaliseUrl } from "@/lib/recorder/web";
 import { friendlyError } from "@/lib/runtime/errors";
 import { jsonError, readJson } from "@/lib/api";
@@ -22,7 +22,7 @@ export async function POST(req: Request) {
     if (body.action === "close" || body.action === "forget") {
       if (busy()) return jsonError("The browser is recording or running a workflow. Stop that first.", 409);
       await closeProfile("signing in");
-      if (body.action === "forget") rmSync(dataDir("browser-profile"), { recursive: true, force: true, maxRetries: 5 });
+      if (body.action === "forget") forgetProfile(dataDir("browser-profile"));
     } else {
       let url: string;
       try {

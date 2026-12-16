@@ -1,4 +1,6 @@
+import { createWriteStream, rmSync } from "node:fs";
 import { basename } from "node:path";
+import { blockedDownload, maxDownloadBytes } from "@/lib/runtime/downloads";
 import type { Locator, Page } from "playwright";
 import type { WorkflowSpec, WorkflowStep, Locator as SpecLocator } from "@/lib/workflow/schema";
 import { userFile } from "@/lib/files";
@@ -459,7 +461,38 @@ async function runStep(step: WorkflowStep, ctx: ExecContext): Promise<ExecResult
       const [download] = await Promise.all([page.waitForEvent("download", { timeout: step.timeoutMs }), match.locator.click()]);
       const name = basename(download.suggestedFilename().replaceAll("\\", "/")) || "download";
       const path = `${ctx.runDir}/${name}`;
-      await download.saveAs(path);
+      const blocked = blockedDownload(name);
+      if (blocked) {
+        await download.cancel().catch(() => {});
+        throw new StepError({ code: "download-blocked", message: `The file "${name}" was not saved. ${blocked}`, hint: "If you trust this file, download it yourself in your own browser." });
+      }
+      const limit = maxDownloadBytes();
+      const stream = await download.createReadStream();
+      if (!stream) throw new StepError({ code: "download-failed", message: `The download "${name}" did not finish.`, hint: "Try the run again." });
+      let size = 0;
+      const tooBig = await new Promise<boolean>((resolve, reject) => {
+        const out = createWriteStream(path);
+        stream.on("data", (chunk: Buffer) => {
+          size += chunk.length;
+          if (size > limit) {
+            stream.destroy();
+            out.destroy();
+            resolve(true);
+          }
+        });
+        stream.on("error", reject);
+        out.on("error", reject);
+        out.on("finish", () => resolve(false));
+        stream.pipe(out);
+      }).catch((err) => {
+        rmSync(path, { force: true });
+        throw new StepError({ code: "download-failed", message: `The download "${name}" did not finish. ${String(err?.message ?? err).split("\n")[0]}`, hint: "Try the run again." });
+      });
+      if (tooBig) {
+        rmSync(path, { force: true });
+        await download.cancel().catch(() => {});
+        throw new StepError({ code: "download-too-big", message: `The file "${name}" is larger than the ${Math.round(limit / 1024 / 1024)} MB limit and was not kept.`, hint: "Raise the limit with DONEONCE_MAX_DOWNLOAD_MB if you trust this site." });
+      }
       return { output: { file: name, path }, evidence: { ...evidence, file: name } };
     }
 

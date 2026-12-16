@@ -145,3 +145,88 @@ describe("interrupted run", () => {
     assert.equal(steps.find((x) => x.stepId === "b")!.status, "uncertain", "a write that may have happened is never replayed");
   });
 });
+
+describe("website sign-ins on disk", () => {
+  const KEY = Buffer.alloc(32, 7).toString("base64");
+  const fresh = () => {
+    process.env.DONEONCE_DATA = mkdtempSync(join(tmpdir(), "profile-"));
+    process.env.DONEONCE_KEY = KEY;
+    return join(process.env.DONEONCE_DATA, "browser-profile");
+  };
+
+  it("locks a profile folder into an encrypted file and brings it back", async () => {
+    const dir = fresh();
+    const { mkdirSync, writeFileSync, existsSync, readFileSync } = await import("node:fs");
+    const { lockProfile, unlockProfile, profileState } = await import("../src/lib/profile-vault");
+    mkdirSync(join(dir, "Default"), { recursive: true });
+    writeFileSync(join(dir, "Default", "Cookies"), "session=SECRET-COOKIE-VALUE");
+    writeFileSync(join(dir, "Local State"), "{}");
+    assert.equal(profileState(dir), "plain");
+    assert.equal(lockProfile(dir), "locked");
+    assert.equal(existsSync(join(dir, "Default")), false, "the plain folder is gone");
+    assert.equal(profileState(dir), "encrypted");
+    assert.ok(!readFileSync(`${dir}.enc`).includes("SECRET-COOKIE-VALUE"), "the value is not readable in the file");
+    assert.equal(unlockProfile(dir), true);
+    assert.equal(readFileSync(join(dir, "Default", "Cookies"), "utf8"), "session=SECRET-COOKIE-VALUE");
+  });
+
+  it("does not encrypt, and says so, when there is no key", async () => {
+    const dir = fresh();
+    delete process.env.DONEONCE_KEY;
+    const { mkdirSync, writeFileSync, existsSync } = await import("node:fs");
+    const { lockProfile, profileState } = await import("../src/lib/profile-vault");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "Cookies"), "x");
+    assert.equal(lockProfile(dir), "no-key");
+    assert.equal(existsSync(join(dir, "Cookies")), true, "nothing is deleted when nothing was encrypted");
+    assert.equal(profileState(dir), "plain");
+  });
+
+  it("refuses a changed file or the wrong key, and starts clean instead of guessing", async () => {
+    const dir = fresh();
+    const { mkdirSync, writeFileSync, readFileSync, existsSync } = await import("node:fs");
+    const { lockProfile, unlockProfile } = await import("../src/lib/profile-vault");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "Cookies"), "x");
+    lockProfile(dir);
+    const blob = readFileSync(`${dir}.enc`);
+    blob[blob.length - 1] ^= 1;
+    writeFileSync(`${dir}.enc`, blob);
+    assert.equal(unlockProfile(dir), false);
+    assert.equal(existsSync(join(dir, "Cookies")), false);
+  });
+
+  it("never writes outside the profile folder, whatever an archive says", async () => {
+    const dir = fresh();
+    const { writeFileSync, existsSync, mkdirSync } = await import("node:fs");
+    const { gzipSync } = await import("node:zlib");
+    const { sealBytes } = await import("../src/lib/vault");
+    const { unlockProfile } = await import("../src/lib/profile-vault");
+    const name = Buffer.from("../escaped.txt");
+    const head = Buffer.alloc(8);
+    head.writeUInt32BE(name.length, 0);
+    head.writeUInt32BE(3, 4);
+    mkdirSync(join(dir, ".."), { recursive: true });
+    writeFileSync(`${dir}.enc`, sealBytes(gzipSync(Buffer.concat([head, name, Buffer.from("bad")])))!);
+    assert.throws(() => unlockProfile(dir), /unsafe path/);
+    assert.equal(existsSync(join(dir, "..", "escaped.txt")), false);
+  });
+
+  it("a real browser session is locked after it closes and still signed in after it reopens", async () => {
+    const dir = fresh();
+    process.env.DONEONCE_HEADLESS = "1";
+    const { existsSync, readFileSync } = await import("node:fs");
+    const { openProfile, closeProfile } = await import("../src/lib/browser");
+    const context = await openProfile("test");
+    await context.addCookies([{ name: "sid", value: "VERY-SECRET-SESSION", domain: "example.test", path: "/", expires: Math.floor(Date.now() / 1000) + 86400 }]);
+    await closeProfile("test");
+    for (let i = 0; i < 60 && existsSync(join(dir, "Default")); i++) await new Promise((r) => setTimeout(r, 250));
+    assert.equal(existsSync(`${dir}.enc`), true, "an encrypted copy exists");
+    assert.equal(existsSync(join(dir, "Default")), false, "the plain browser files are gone");
+    assert.ok(!readFileSync(`${dir}.enc`).includes("VERY-SECRET-SESSION"));
+    const again = await openProfile("test");
+    const cookies = await again.cookies("http://example.test/");
+    assert.equal(cookies.find((c) => c.name === "sid")?.value, "VERY-SECRET-SESSION");
+    await closeProfile("test");
+  });
+});

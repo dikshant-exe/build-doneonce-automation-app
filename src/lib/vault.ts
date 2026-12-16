@@ -51,3 +51,28 @@ export function open(text: string): string {
     return "";
   }
 }
+
+const BIN = Buffer.from("DHV1");
+
+/** Same cipher for files: "DHV1" + iv + tag + ciphertext. Returns null without a key. */
+export function sealBytes(data: Buffer): Buffer | null {
+  const k = key();
+  if (!k) return null;
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", k, iv);
+  const body = Buffer.concat([cipher.update(data), cipher.final()]);
+  return Buffer.concat([BIN, iv, cipher.getAuthTag(), body]);
+}
+
+/** Returns null if the key is missing or the file was changed or came from another key. */
+export function openBytes(data: Buffer): Buffer | null {
+  const k = key();
+  if (!k || data.length < 32 || !data.subarray(0, 4).equals(BIN)) return null;
+  try {
+    const decipher = createDecipheriv("aes-256-gcm", k, data.subarray(4, 16));
+    decipher.setAuthTag(data.subarray(16, 32));
+    return Buffer.concat([decipher.update(data.subarray(32)), decipher.final()]);
+  } catch {
+    return null;
+  }
+}
