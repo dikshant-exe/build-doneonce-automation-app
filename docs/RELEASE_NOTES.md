@@ -1,3 +1,8 @@
+## New in 0.7.3
+
+- **Safety limits (Settings):** at most 100 emails a day and 500 rows per file run by default. Sending stops at the limit and the rest stay approved.
+- **Connected agents (MCP):** choose whether other AI tools may see, prepare or cancel runs, and see a log of what they did. They still cannot send email or approve anything.
+
 ## New in 0.7.2
 
 - **Pages that load slowly:** steps now wait a few seconds for a button or field that appears late, instead of failing at once.

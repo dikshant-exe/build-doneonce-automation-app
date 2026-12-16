@@ -72,11 +72,11 @@ At v0.7.0 `npm run test:all` ran type check, lint, unit tests, a production buil
 | S40 | Retry classes; uncertain after possible external effect; no rerun of completed actions | `runner.ts` | VERIFIED | `e2e` 7, 8, 9 | — |
 | S41 | Repair suggestion with confirmation; repaired workflows versioned | `runner.ts`, `store.ts` | UNVERIFIED | Repair is exercised; the new-version step is not asserted | Test |
 | S42 | Batch: preflight, duplicate key, conservative concurrency, per-item status, cancel between steps | `runner.ts` | VERIFIED | `e2e` 4, 5 (one row at a time) | — |
-| S43 | Rerun selected eligible items | `api/repair`, UI | PARTIAL | Failed rows can be retried; choosing individual rows is not offered | Add selection |
+| S43 | Rerun selected eligible items | `api/runs/[id]/items/[itemId]`, `retryItem` | PARTIAL | Each failed row has its own Retry button (code present). No test asserts it, and there is no multi-select | Test it; add multi-select |
 | S44 | Exportable results | `csv.ts`, runs export | VERIFIED | `unit`: quotes values; `hostile`: formulas kept as text | — |
 | S45 | Deterministic templating; AI text visible for review | `template.ts` | VERIFIED | `unit` | — |
 | S46 | Real email adapter, documented setup, marked unconfigured until set up | `email/*`, `settings/` | UNVERIFIED | `email.test.ts` against a local test server only | BLOCKED on a real provider |
-| S47 | Real sending: explicit approval, provider limits, no silent retries, credentials out of files and logs | `outbox.ts` | PARTIAL | Approval, no silent retries, secrets-out verified. Only a fixed cap of 100 per batch; no per-provider limits | Add provider-aware limits |
+| S47 | Real sending: explicit approval, provider limits, no silent retries, credentials out of files and logs | `outbox.ts`, `settings.ts` | PARTIAL | Approval, no silent retries, secrets-out verified. A daily send limit (default 100, setting) stops sending and leaves the rest approved: `email.test.ts`. The limit is one number for all providers, not each provider's real rules. Cap of 100 per list | Provider presets if wanted |
 | S48 | MCP: list_workflows, describe_workflow, prepare_run, get_run_status, get_run_outputs, cancel_run; preparation never bypasses review | `api/mcp` | VERIFIED | `mcp.test.ts` | — |
 | S49 | Visual design: warm neutral, one accent, accessible, responsive, reduced motion | `globals.css` | PARTIAL | Reduced-motion rule and phone test exist. A WCAG 2.0 A/AA scan of 12 screens found one contrast problem, fixed. That scan is not in the repo | Add the scan to the test suite |
 | S50 | Keyboard navigation | `globals.css` | UNVERIFIED | Focus styles exist; no skip link; no keyboard test | Add skip link and test |
@@ -152,6 +152,17 @@ At v0.7.0 `npm run test:all` ran type check, lint, unit tests, a production buil
 | Secrets removed from exports and logs | `safety.test.ts`, `unit`, `strict.test.ts` |
 | End to end: teach → parameterise → map → execute → review | `e2e.test.ts` |
 | Interrupted execution (deliberate failure) | `strict.test.ts` (database-level simulation) |
+
+## E2. Batch limits and agent access (continuation mission, sections 4 and 7)
+
+| Capability | Status | Evidence / limit |
+| --- | --- | --- |
+| Rows-per-file limit for workflow batches (default 500, setting) | VERIFIED | `errors.test.ts`: 4 rows with a limit of 3 is refused with a plain message |
+| Daily email limit (default 100, setting) | VERIFIED | `email.test.ts`: stops, leaves the rest approved, sends after the limit is raised; the count survives "Clear sent" |
+| MCP permission switches (see, prepare, cancel) | VERIFIED | `mcp.test.ts`: refused tools are hidden and fail with a clear message; non-boolean settings rejected |
+| MCP audit log (tool, time, outcome, argument names only) | VERIFIED | `mcp.test.ts`: refused and failed calls are logged; no CSV values appear. Shown in Settings |
+| MCP cannot send email or approve anything | VERIFIED | Tool list has no such tool (`mcp.test.ts` counts 6 tools) |
+| MCP per-agent identity | MISSING | One shared access token; the log cannot tell agents apart |
 
 ## F. Browser engine (continuation mission, section 2)
 

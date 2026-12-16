@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createRun, createStepRows, createBatchItems, getSpec, listRuns, listWorkflows, patchRun } from "@/lib/store";
 import { jsonError, messageOf, readJson } from "@/lib/api";
 import { parseCsv, preflight } from "@/lib/csv";
+import { limits } from "@/lib/settings";
 import { ATTACHMENT_INDEX } from "@/lib/portal/data";
 import { applyMapping, duplicateKeyFor, type MappingEntry } from "@/lib/preflight";
 import { startRun } from "@/lib/runtime/runner";
@@ -78,6 +79,8 @@ export async function POST(req: Request) {
 
     if (!body.csv) return jsonError("csv is required for batch mode");
     const parsed = parseCsv(body.csv);
+    const maxRows = limits().maxRows;
+    if (parsed.rows.length > maxRows) return jsonError(`That file has ${parsed.rows.length} rows. The limit is ${maxRows} at a time. Split it, or raise the limit in Settings.`, 422);
     if (parsed.errors.length) {
       return NextResponse.json({ error: "The CSV could not be parsed", issues: parsed.errors }, { status: 422 });
     }

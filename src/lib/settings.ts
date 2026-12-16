@@ -31,6 +31,10 @@ const Settings = z.object({
   acceptedTerms: z.object({ version: z.string(), at: z.string() }).optional(),
   /** People who asked not to be emailed. Lower case. */
   doNotEmail: z.array(z.string()).optional(),
+  /** Which kinds of calls an outside agent (MCP) may make. Missing = all allowed. */
+  mcp: z.object({ read: z.boolean(), prepare: z.boolean(), cancel: z.boolean() }).partial().optional(),
+  /** Safety limits. Missing = the defaults in LIMIT_DEFAULTS. */
+  limits: z.object({ emailsPerDay: z.number().int().min(1).max(2000), maxRows: z.number().int().min(1).max(5000) }).partial().optional(),
   schedules: z.record(z.string(), z.record(z.string(), z.unknown())).optional(),
 });
 
@@ -71,6 +75,8 @@ export function publicSettings() {
     storage: vaultState(),
     signIns: profileState(dataDir("browser-profile")),
     doNotEmail,
+    limits: limits(),
+    mcp: { read: true, prepare: true, cancel: true, ...(readSettings().mcp ?? {}) },
     smtp: smtp ? { ...smtp, password: "", hasPassword: Boolean(smtp.password) } : null,
     ai: ai ? { ...ai, apiKey: "", hasKey: Boolean(ai.apiKey) } : null,
   };
@@ -121,6 +127,19 @@ export function acceptTerms() {
 }
 
 export const doNotEmail = () => readSettings().doNotEmail ?? [];
+
+export const LIMIT_DEFAULTS = { emailsPerDay: 100, maxRows: 500 };
+export const limits = () => ({ ...LIMIT_DEFAULTS, ...(readSettings().limits ?? {}) });
+
+export function saveLimits(input: unknown) {
+  const v = z.object({ emailsPerDay: z.number().int().min(1).max(2000), maxRows: z.number().int().min(1).max(5000) }).parse(input);
+  writeSettings({ ...readSettings(), limits: v });
+}
+
+export function saveMcpScopes(input: unknown) {
+  const v = z.object({ read: z.boolean(), prepare: z.boolean(), cancel: z.boolean() }).parse(input);
+  writeSettings({ ...readSettings(), mcp: v });
+}
 
 export function saveDoNotEmail(text: string) {
   const list = [...new Set(text.split(/[\s,;]+/).map((a) => a.trim().toLowerCase()).filter((a) => a.includes("@")))];

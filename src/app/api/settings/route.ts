@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
-import { publicSettings, saveDoNotEmail, saveSettings } from "@/lib/settings";
+import { publicSettings, saveDoNotEmail, saveLimits, saveMcpScopes, saveSettings } from "@/lib/settings";
 import { mailSettings, transportFor } from "@/lib/email/smtp";
 import { jsonError, messageOf, readJson } from "@/lib/api";
 
@@ -29,7 +29,9 @@ export async function POST(req: Request) {
       });
       return NextResponse.json({ ok: true });
     }
-    if (typeof (body as { doNotEmail?: unknown }).doNotEmail === "string") saveDoNotEmail((body as { doNotEmail: string }).doNotEmail);
+    if (body.action === "limits") saveLimits((body as { limits?: unknown }).limits);
+    else if (body.action === "mcp") saveMcpScopes((body as { mcp?: unknown }).mcp);
+    else if (typeof (body as { doNotEmail?: unknown }).doNotEmail === "string") saveDoNotEmail((body as { doNotEmail: string }).doNotEmail);
     else saveSettings(body);
     return NextResponse.json(publicSettings());
   } catch (err) {

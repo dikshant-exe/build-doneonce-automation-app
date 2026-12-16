@@ -164,4 +164,26 @@ describe("real email and AI suggestions", () => {
     assert.equal((await api("/api/ai", { action: "email", goal: "make it up", columns: ["Name"] })).status, 400);
     assert.ok(!JSON.stringify((await api("/api/settings")).json).includes("ai-key"));
   });
+
+  it("stops at the daily limit, leaves the rest approved, and sends them once the limit is raised", async () => {
+    await api("/api/settings", { smtp: account });
+    assert.equal((await api("/api/email", { action: "compose", csv: "Email\nlimit1@example.com\nlimit2@example.com", toColumn: "Email", subject: "Limit", body: "Hi" })).status, 200);
+    assert.equal((await approveAll()).status, 200);
+    assert.equal((await api("/api/settings", { action: "limits", limits: { emailsPerDay: 1, maxRows: 500 } })).status, 200);
+    const before = received.length;
+    const held = (await api("/api/email", { action: "send" })).json;
+    assert.equal(held.limitReached, true);
+    assert.equal(held.sent, 0, "earlier tests already used today's allowance");
+    assert.equal(received.length, before);
+    assert.equal((await list()).filter((m) => m.status === "approved").length, 2, "still approved, not lost");
+    await api("/api/settings", { action: "limits", limits: { emailsPerDay: 2000, maxRows: 500 } });
+    const done = (await api("/api/email", { action: "send" })).json;
+    assert.equal(done.sent, 2);
+    assert.equal(received.length, before + 2);
+  });
+
+  it("refuses nonsense limits", async () => {
+    assert.equal((await api("/api/settings", { action: "limits", limits: { emailsPerDay: 0, maxRows: 500 } })).status, 400);
+    assert.equal((await api("/api/settings", { action: "limits", limits: { emailsPerDay: 5, maxRows: 99999 } })).status, 400);
+  });
 });

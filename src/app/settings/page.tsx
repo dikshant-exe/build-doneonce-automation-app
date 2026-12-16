@@ -22,12 +22,17 @@ export default function SettingsPage() {
   const [stopList, setStopList] = useState("");
   const [word, setWord] = useState("");
   const [erased, setErased] = useState("");
+  const [lim, setLim] = useState({ emailsPerDay: 100, maxRows: 500 });
+  const [mcp, setMcp] = useState({ read: true, prepare: true, cancel: true });
+  const [agentLog, setAgentLog] = useState<{ at: string; tool: string; outcome: string; target?: string }[]>([]);
   const [signIns, setSignIns] = useState<string>("none");
   const [storage, setStorage] = useState<{ protected: boolean; reason: string } | null>(null);
 
-  const apply = (d: { signIns?: string; storage?: { protected: boolean; reason: string }; doNotEmail?: string[]; smtp: (typeof EMPTY_SMTP & { hasPassword: boolean }) | null; ai: (typeof EMPTY_AI & { hasKey: boolean }) | null }) => {
+  const apply = (d: { limits?: { emailsPerDay: number; maxRows: number }; mcp?: { read: boolean; prepare: boolean; cancel: boolean }; signIns?: string; storage?: { protected: boolean; reason: string }; doNotEmail?: string[]; smtp: (typeof EMPTY_SMTP & { hasPassword: boolean }) | null; ai: (typeof EMPTY_AI & { hasKey: boolean }) | null }) => {
     setStorage(d.storage ?? null);
     setSignIns(d.signIns ?? "none");
+    if (d.mcp) setMcp(d.mcp);
+    if (d.limits) setLim(d.limits);
     setStopList((d.doNotEmail ?? []).join("\n"));
     if (d.smtp) setSmtp(d.smtp);
     if (d.ai) setAi(d.ai);
@@ -36,6 +41,7 @@ export default function SettingsPage() {
 
   useEffect(() => {
     call<Parameters<typeof apply>[0]>("/api/settings").then(apply).catch((e) => setError(e.message));
+    call<{ recent: typeof agentLog }>("/api/mcp").then((d) => setAgentLog(d.recent)).catch(() => undefined);
     call<{ version: string }>("/api/health").then((d) => setVersion(d.version)).catch(() => undefined);
   }, []);
 
@@ -142,6 +148,68 @@ export default function SettingsPage() {
             <Btn variant="quiet" onClick={() => void save({ ai: null }).then(() => setAi({ ...EMPTY_AI }))}>Remove</Btn>
           </div>
         </form>
+      </Panel>
+
+      <Panel>
+        <PanelHead title="Safety limits" note="Mail providers block accounts that send too much, and a mistake in a big file is expensive. Dohoro stops at these numbers." />
+        <form
+          className="grid gap-3 p-5 sm:grid-cols-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void run(async () => (await call("/api/settings", { action: "limits", limits: lim }), "Limits saved."));
+          }}
+        >
+          <label className="text-sm">
+            Emails per day
+            <input className={inputCls} type="number" min={1} max={2000} value={lim.emailsPerDay} onChange={(e) => setLim({ ...lim, emailsPerDay: Number(e.target.value) })} />
+          </label>
+          <label className="text-sm">
+            Rows in one file run
+            <input className={inputCls} type="number" min={1} max={5000} value={lim.maxRows} onChange={(e) => setLim({ ...lim, maxRows: Number(e.target.value) })} />
+          </label>
+          <div className="sm:col-span-2">
+            <Btn type="submit">Save limits</Btn>
+          </div>
+        </form>
+      </Panel>
+
+      <Panel>
+        <PanelHead title="Connected agents (MCP)" note="Other AI tools that connect to Dohoro with your access token. They can never send email or approve anything, whatever you allow here." />
+        <div className="space-y-3 p-5">
+          {(
+            [
+              ["read", "See workflows, runs and results"],
+              ["prepare", "Prepare runs (they still wait for you to start and review them)"],
+              ["cancel", "Cancel runs"],
+            ] as const
+          ).map(([key, label]) => (
+            <label key={key} className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={mcp[key]}
+                onChange={(e) => {
+                  const next = { ...mcp, [key]: e.target.checked };
+                  setMcp(next);
+                  void run(async () => (await call("/api/settings", { action: "mcp", mcp: next }), "Saved."));
+                }}
+              />
+              {label}
+            </label>
+          ))}
+          <h3 className="pt-2 text-sm font-medium">Recent activity</h3>
+          {agentLog.length === 0 ? (
+            <p className="text-sm text-[var(--ink-soft)]">No agent has called Dohoro yet.</p>
+          ) : (
+            <ul className="space-y-1 text-sm text-[var(--ink-soft)]">
+              {agentLog.slice(0, 8).map((e, i) => (
+                <li key={i}>
+                  {new Date(e.at).toLocaleString()} · {e.tool}
+                  {e.target ? ` · ${e.target}` : ""} · {e.outcome === "ok" ? "done" : e.outcome === "denied" ? "refused (turned off)" : "failed"}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </Panel>
 
       <Panel>

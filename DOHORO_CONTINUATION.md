@@ -1,6 +1,6 @@
 # Dohoro continuation
 
-Baseline: `docs/MASTER_REQUIREMENTS_AUDIT.md`. Version 0.7.1.
+Baseline: `docs/MASTER_REQUIREMENTS_AUDIT.md`. Version 0.7.3.
 
 ## Done this phase
 - Website sign-ins encrypted at rest while the browser is closed (`src/lib/profile-vault.ts`), tested with a real browser.
@@ -10,8 +10,8 @@ Baseline: `docs/MASTER_REQUIREMENTS_AUDIT.md`. Version 0.7.1.
 
 ## Next, in priority order
 1. Browser engine: frames, drag and drop, table extraction, origin check on plain clicks. (Done in 0.7.2: late content, dialogs, popups, new-tab links, scrolling. See audit section F.)
-2. Batch: pick individual rows to rerun, per-provider send limits, configurable cap (fixed at 100 now).
-3. MCP: scopes and an audit log. Today one token allows all six tools.
+2. Batch: test the per-row Retry button; multi-select rows. (Done 0.7.3: row limit, daily email limit.)
+3. MCP: per-agent tokens. (Done 0.7.3: permission switches and audit log.)
 4. Real integrations: only SMTP exists. Gmail, Outlook, Sheets, Slack, Notion, webhooks are not built and must be marked unsupported until they are.
 5. UI tests and a committed accessibility scan; skip link; keyboard test.
 6. Scheduling that works when the app is closed, backups and restore.

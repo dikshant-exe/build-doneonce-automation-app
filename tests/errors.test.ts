@@ -39,6 +39,19 @@ describe("errors and housekeeping", () => {
     assert.equal((await send("PATCH", `/api/workflows/${workflowId}`, "null")).status, 400);
   });
 
+  it("refuses a file with more rows than the limit, with a plain message", async () => {
+    await json("POST", `/api/workflows/${workflowId}/actions`, { action: "confirm-review" });
+    await json("POST", "/api/settings", { action: "limits", limits: { emailsPerDay: 100, maxRows: 3 } });
+    try {
+      const csv = "Name\n" + ["a", "b", "c", "d"].join("\n");
+      const r = await json("POST", "/api/runs", { workflowId, mode: "batch", csv, mapping: {} });
+      assert.equal(r.status, 422, JSON.stringify(r.body));
+      assert.match(r.body.error, /limit is 3/);
+    } finally {
+      await json("POST", "/api/settings", { action: "limits", limits: { emailsPerDay: 100, maxRows: 500 } });
+    }
+  });
+
   it("recovers from a damaged settings file", async () => {
     writeFileSync(join(process.env.DONEONCE_DATA!, "settings.json"), "{ not json");
     const r = await json("GET", "/api/settings");

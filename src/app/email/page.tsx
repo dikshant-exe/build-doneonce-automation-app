@@ -92,8 +92,8 @@ export default function EmailPage() {
       setSending(true);
       const progress = setInterval(() => void load().catch(() => undefined), 1500);
       try {
-        const r = await call<{ sent: number; total: number }>("/api/email", { action: "send" });
-        setNotice(`Sent ${r.sent} of ${r.total}.`);
+        const r = await call<{ sent: number; total: number; limitReached?: boolean; dailyLimit?: number }>("/api/email", { action: "send" });
+        setNotice(`Sent ${r.sent} of ${r.total}.${r.limitReached ? ` Stopped at your limit of ${r.dailyLimit} emails a day. The rest stay approved; send them tomorrow, or change the limit in Settings.` : ""}`);
       } finally {
         clearInterval(progress);
         setSending(false);

@@ -91,3 +91,41 @@ describe("MCP and workflow packages", () => {
     }
   });
 });
+
+describe("MCP permissions and audit log", () => {
+  const scopes = (v: { read: boolean; prepare: boolean; cancel: boolean }) => api("/api/settings", { action: "mcp", mcp: v });
+  const all = { read: true, prepare: true, cancel: true };
+
+  it("hides and refuses tools that are turned off, and still lets the others work", async () => {
+    try {
+      assert.equal((await scopes({ read: true, prepare: false, cancel: false })).status, 200);
+      const names = (await rpc("tools/list")).result.tools.map((t: { name: string }) => t.name);
+      assert.ok(names.includes("list_workflows"));
+      assert.ok(!names.includes("prepare_run") && !names.includes("cancel_run"));
+      const denied = await tool("prepare_run", { workflowId: "x" });
+      assert.equal(denied.isError, true);
+      assert.match(denied.content[0].text, /turned off/);
+      assert.equal((await tool("cancel_run", { runId: "x" })).isError, true);
+      assert.ok(Array.isArray((await tool("list_workflows")).structuredContent));
+      await scopes({ read: false, prepare: true, cancel: true });
+      assert.equal((await tool("list_workflows")).isError, true, "reading can be turned off too");
+    } finally {
+      await scopes(all);
+    }
+    assert.equal((await rpc("tools/list")).result.tools.length, 6);
+  });
+
+  it("rejects a settings change that is not a yes or no", async () => {
+    assert.equal((await api("/api/settings", { action: "mcp", mcp: { read: "yes" } })).status, 400);
+  });
+
+  it("records calls without keeping any values", async () => {
+    await tool("prepare_run", { workflowId: "nope", csv: "Name,Email\nPRIVATE-PERSON,private@example.com" });
+    const log = (await api("/api/mcp")).json.recent as { tool: string; outcome: string; args: string[] }[];
+    assert.ok(log.length > 0);
+    const last = log.find((e) => e.tool === "prepare_run" && e.outcome === "error")!;
+    assert.deepEqual(last.args.sort(), ["csv", "workflowId"]);
+    assert.ok(!JSON.stringify(log).includes("PRIVATE-PERSON") && !JSON.stringify(log).includes("private@example.com"));
+    assert.ok(log.some((e) => e.outcome === "denied"), "refused calls are recorded");
+  });
+});

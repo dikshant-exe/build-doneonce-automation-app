@@ -1,14 +1,32 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { dataDir } from "@/lib/paths";
 import { and, asc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { outbox } from "@/db/schema";
 import { parseCsv } from "@/lib/csv";
 import { userFile } from "@/lib/files";
-import { doNotEmail } from "@/lib/settings";
+import { doNotEmail, limits } from "@/lib/settings";
 import { definitelyNotSent, mailSettings, transportFor } from "@/lib/email/smtp";
 
+/** Most emails in one list. Providers also cap what one account may send per day (the setting below). */
 export const MAX_EMAILS = 100;
+
+// One timestamp per email handed to the mail server, kept apart from the outbox
+// so "Clear sent" cannot reset the count.
+const sendLog = () => `${dataDir("logs")}/sent.log`;
+export function sentInLastDay(): number {
+  try {
+    const since = Date.now() - 24 * 3600 * 1000;
+    const times = readFileSync(sendLog(), "utf8").split("\n").filter(Boolean).map(Number).filter((t) => t > since);
+    // Forget old lines so the file stays small.
+    writeFileSync(sendLog(), times.map((t) => `${t}\n`).join(""));
+    return times.length;
+  } catch {
+    return 0;
+  }
+}
+const noteSent = () => appendFileSync(sendLog(), `${Date.now()}\n`);
 export const OPT_OUT = "If you do not want more emails from me, reply with the word unsubscribe.";
 const EMAIL_RE = /^[^\s@,;<>"]+@[^\s@,;<>".]+(\.[^\s@,;<>".]+)+$/;
 
@@ -57,7 +75,7 @@ export function compose(opts: { csv: string; toColumn: string; subject: string; 
   if (!headers.includes(opts.toColumn)) throw new Error("Choose which column holds the email address.");
   if (opts.attachmentColumn && !headers.includes(opts.attachmentColumn)) throw new Error("That attachment column is not in the list.");
   if (!rows.length) throw new Error("The list has no rows.");
-  if (rows.length > MAX_EMAILS) throw new Error(`At most ${MAX_EMAILS} emails at a time.`);
+  if (rows.length > MAX_EMAILS) throw new Error(`At most ${MAX_EMAILS} emails at a time. Split the list.`);
 
   const messages: Message[] = [];
   const blocked: Blocked[] = [];
@@ -165,8 +183,15 @@ export async function sendApproved(ids?: string[]) {
     const where = ids ? and(eq(outbox.status, "approved"), inArray(outbox.id, ids)) : eq(outbox.status, "approved");
     const queue = await db.select().from(outbox).where(where).orderBy(asc(outbox.createdAt));
     let sent = 0;
+    let limitReached = false;
+    const cap = limits().emailsPerDay;
     for (const row of queue) {
       if (state.__doneonceStop) break; // the rest stay approved
+      // Mail providers block accounts that send too much. Stop before that, and leave the rest approved.
+      if (sentInLastDay() >= cap) {
+        limitReached = true;
+        break;
+      }
       const claimed = await db.update(outbox).set({ status: "sending" }).where(and(eq(outbox.id, row.id), eq(outbox.status, "approved"))).returning();
       const m = claimed[0];
       if (!m) continue;
@@ -194,6 +219,7 @@ export async function sendApproved(ids?: string[]) {
           attachments: content ? [{ filename: m.attachment!, content }] : [],
         });
         sent++;
+        noteSent();
         await db.update(outbox).set({ status: "sent", sentAt: new Date(), error: null }).where(eq(outbox.id, m.id));
       } catch (err) {
         const failed = definitelyNotSent(err);
@@ -206,7 +232,7 @@ export async function sendApproved(ids?: string[]) {
           .where(eq(outbox.id, m.id));
       }
     }
-    return { sent, total: queue.length };
+    return { sent, total: queue.length, limitReached, dailyLimit: cap };
   } finally {
     state.__doneonceSending = false;
   }

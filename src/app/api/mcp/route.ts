@@ -6,6 +6,7 @@ import { parseCsv, preflight } from "@/lib/csv";
 import { applyMapping, duplicateKeyFor, type MappingEntry } from "@/lib/preflight";
 import { ATTACHMENT_INDEX } from "@/lib/portal/data";
 import { validateRunInput } from "@/lib/validate";
+import { allowed, audit, recentAudit } from "@/lib/mcp-audit";
 
 export const dynamic = "force-dynamic";
 
@@ -178,6 +179,11 @@ async function callTool(name: string, args: Record<string, unknown>): Promise<un
   }
 }
 
+/** Recent calls by outside agents. Needs the same access as the rest of the app. */
+export async function GET() {
+  return NextResponse.json({ recent: recentAudit() });
+}
+
 export async function POST(req: Request) {
   let rpc: JsonRpc;
   try {
@@ -191,18 +197,26 @@ export async function POST(req: Request) {
 
   try {
     if (rpc.method === "initialize") {
-      return respond({ protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "doneonce", version: "0.7.2" } });
+      return respond({ protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "doneonce", version: "0.7.3" } });
     }
     if (rpc.method === "notifications/initialized") return respond({});
-    if (rpc.method === "tools/list") return respond({ tools: TOOLS });
+    if (rpc.method === "tools/list") return respond({ tools: TOOLS.filter((t) => allowed(t.name)) });
     if (rpc.method === "tools/call") {
       const params = rpc.params ?? {};
       const name = String(params.name ?? "");
       const args = (params.arguments ?? {}) as Record<string, unknown>;
+      const argNames = Object.keys(args).slice(0, 10);
+      const target = typeof args.workflowId === "string" ? args.workflowId.slice(0, 40) : typeof args.runId === "string" ? args.runId.slice(0, 40) : undefined;
+      if (!allowed(name)) {
+        audit({ tool: name.slice(0, 40), outcome: "denied", args: argNames, target });
+        return respond({ content: [{ type: "text", text: `Error: "${name.slice(0, 40)}" is turned off in Dohoro's Settings (Connected agents).` }], isError: true });
+      }
       try {
         const result = await callTool(name, args);
+        audit({ tool: name, outcome: "ok", args: argNames, target });
         return respond({ content: [{ type: "text", text: JSON.stringify(result, null, 2) }], structuredContent: result as Record<string, unknown> });
       } catch (err) {
+        audit({ tool: name, outcome: "error", args: argNames, target });
         return respond({ content: [{ type: "text", text: `Error: ${messageOf(err)}` }], isError: true });
       }
     }
