@@ -1,3 +1,9 @@
+## New in 0.7.2
+
+- **Pages that load slowly:** steps now wait a few seconds for a button or field that appears late, instead of failing at once.
+- **Pop-ups and confirmations are handled safely:** a page asking "Really delete?" is cancelled and the step is reported as not done. Dohoro never answers it for you. Windows a page opens by itself are closed and reported. Links that open a new tab open in the same tab.
+- Frames, drag and drop and captchas are still not supported, and the docs say so.
+
 ## New in 0.7.1
 
 - **Website sign-ins are encrypted on disk** while the Dohoro browser is closed, using the same operating-system key as your saved passwords. While the browser is open, or after a crash until the next start, the files are readable. Without a secure store nothing is encrypted and Settings says so.

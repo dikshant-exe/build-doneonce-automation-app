@@ -157,26 +157,35 @@ export async function suggestRepair(page: Page, target: SpecLocator, kind?: stri
   return { candidates };
 }
 
-async function firstMatch(page: Page, locators: SpecLocator[], opts: { visible?: boolean } = {}): Promise<{ locator: Locator; used: SpecLocator } | null> {
+/**
+ * Find the first locator that matches. Pages fill in after they load, so when
+ * nothing matches yet this keeps looking for a few seconds (3 by default for
+ * visible controls) before giving up.
+ */
+async function firstMatch(page: Page, locators: SpecLocator[], opts: { visible?: boolean; waitMs?: number } = {}): Promise<{ locator: Locator; used: SpecLocator } | null> {
   const ordered = [...locators].sort((a, b) => b.weight - a.weight);
-  for (const l of ordered) {
-    if (l.strategy === "url") continue;
-    const loc = buildLocator(page, l);
-    try {
-      const count = await loc.count();
-      if (!count) continue;
-      if (opts.visible) {
-        for (let i = 0; i < Math.min(count, 3); i++) {
-          if (await loc.nth(i).isVisible().catch(() => false)) return { locator: loc.nth(i), used: l };
+  const until = Date.now() + (opts.waitMs ?? (opts.visible ? 3000 : 0));
+  for (;;) {
+    for (const l of ordered) {
+      if (l.strategy === "url") continue;
+      const loc = buildLocator(page, l);
+      try {
+        const count = await loc.count();
+        if (!count) continue;
+        if (opts.visible) {
+          for (let i = 0; i < Math.min(count, 3); i++) {
+            if (await loc.nth(i).isVisible().catch(() => false)) return { locator: loc.nth(i), used: l };
+          }
+          continue;
         }
+        return { locator: loc.first(), used: l };
+      } catch {
         continue;
       }
-      return { locator: loc.first(), used: l };
-    } catch {
-      continue;
     }
+    if (Date.now() >= until || page.isClosed()) return null;
+    await page.waitForTimeout(200).catch(() => {});
   }
-  return null;
 }
 
 async function expectCondition(page: Page, expected: { kind: string; value: string }): Promise<void> {
@@ -310,7 +319,67 @@ export function executeStep(step: WorkflowStep, ctx: ExecContext): Promise<ExecR
   return deadline(ctx.page, step.timeoutMs * 2 + 10_000, runStep(step, ctx));
 }
 
+/**
+ * Things a page does on its own while a step runs: pop-up windows and dialogs.
+ * Dohoro works in one tab. A pop-up is closed (it could be on another site, and
+ * nothing should act in a window you never reviewed). A confirm or prompt is
+ * cancelled, never answered on your behalf, and the step is reported as not done.
+ * A plain alert is only acknowledged and noted in the evidence.
+ */
+interface PageEvents {
+  alerts: string[];
+  questions: string[];
+  popups: string[];
+}
+const watched = new WeakMap<Page, PageEvents>();
+
+function watch(page: Page): PageEvents {
+  let events = watched.get(page);
+  if (events) return events;
+  const seen: PageEvents = { alerts: [], questions: [], popups: [] };
+  watched.set(page, seen);
+  page.on("dialog", (dialog) => {
+    const text = dialog.message().slice(0, 200);
+    if (dialog.type() === "alert") {
+      seen.alerts.push(text);
+      void dialog.accept().catch(() => {});
+    } else {
+      seen.questions.push(text);
+      void dialog.dismiss().catch(() => {});
+    }
+  });
+  page.on("popup", (popup) => {
+    seen.popups.push(popup.url().slice(0, 200));
+    void popup.close().catch(() => {});
+  });
+  return (events = seen);
+}
+
 async function runStep(step: WorkflowStep, ctx: ExecContext): Promise<ExecResult> {
+  const events = watch(ctx.page);
+  events.alerts.length = events.questions.length = events.popups.length = 0;
+  const result = await runStepInner(step, ctx);
+  // Give a pop-up or dialog started by the last action a moment to show up.
+  if (step.kind === "click" || step.kind === "press" || step.kind === "select") await ctx.page.waitForTimeout(150);
+  if (events.questions.length) {
+    throw new StepError({
+      code: "unexpected-dialog",
+      message: `The page asked "${events.questions[0]}" and Dohoro cancelled it, so "${step.label}" was not completed.`,
+      hint: "Dohoro never answers a page's confirmation for you. Do this step yourself, or choose a different control.",
+    });
+  }
+  if (events.popups.length) {
+    throw new StepError({
+      code: "popup-closed",
+      message: `"${step.label}" tried to open a new window and Dohoro closed it.`,
+      hint: "Dohoro works in one tab. Use a link that opens in the same tab, or do this step yourself.",
+    });
+  }
+  if (events.alerts.length) result.evidence = { ...result.evidence, alerts: [...events.alerts] };
+  return result;
+}
+
+async function runStepInner(step: WorkflowStep, ctx: ExecContext): Promise<ExecResult> {
   const { page, spec, inputs } = ctx;
   const evidence: Record<string, unknown> = { stepId: step.id, kind: step.kind };
 
@@ -338,7 +407,7 @@ async function runStep(step: WorkflowStep, ctx: ExecContext): Promise<ExecResult
       if (missing.length) throw new StepError({ code: "missing-input", message: `No file chosen for ${missing.join(", ")}.` });
       const file = userFile(value);
       if (!file) throw new StepError({ code: "missing-attachment", message: `"${value}" is not in your Dohoro Files.`, hint: "Upload it on the Email page, then use its exact name." });
-      const match = await firstMatch(page, step.locators);
+      const match = await firstMatch(page, step.locators, { waitMs: 3000 });
       if (!match) throw new StepError({ code: "locator-not-found", message: `Could not find the file field for "${step.label}".`, evidence: await captureEvidence(page) });
       await match.locator.setInputFiles(file, { timeout: step.timeoutMs });
       return { output: { file: value }, evidence: { ...evidence, file: value } };
@@ -374,6 +443,11 @@ async function runStep(step: WorkflowStep, ctx: ExecContext): Promise<ExecResult
         });
       }
       const href = bound.dynamic ? await match.locator.getAttribute("href") : null;
+      // A link that opens a new tab opens in this tab instead. The origin check below still applies.
+      await match.locator.evaluate((el) => {
+        const a = el.closest("a");
+        if (a && a.target === "_blank") a.target = "_self";
+      }).catch(() => {});
       await match.locator.click({ timeout: step.timeoutMs });
       if (href) {
         const url = assertOrigin(new URL(href, page.url()).toString(), spec.allowedOrigins);
@@ -450,7 +524,7 @@ async function runStep(step: WorkflowStep, ctx: ExecContext): Promise<ExecResult
     }
 
     case "extract": {
-      const match = await firstMatch(page, step.locators);
+      const match = await firstMatch(page, step.locators, { waitMs: 3000 });
       const text = match ? ((await match.locator.first().innerText().catch(() => "")) || "").trim() : "";
       return { output: { text }, evidence: { ...evidence, length: text.length } };
     }

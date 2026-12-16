@@ -153,6 +153,25 @@ At v0.7.0 `npm run test:all` ran type check, lint, unit tests, a production buil
 | End to end: teach → parameterise → map → execute → review | `e2e.test.ts` |
 | Interrupted execution (deliberate failure) | `strict.test.ts` (database-level simulation) |
 
+## F. Browser engine (continuation mission, section 2)
+
+All rows below are tested in a real browser against a small local test page (`tests/engine.test.ts`, `tests/downloads.test.ts`). None has been tried on a public website.
+
+| Capability | Status | Evidence / limit |
+| --- | --- | --- |
+| Pages that fill in after loading | VERIFIED | A control appearing 1.2 s late is found. Steps now look for up to 3 s before reporting "not found" |
+| Scrolling to controls below the fold | VERIFIED | Playwright scrolls into view; tested |
+| Alerts | VERIFIED | Acknowledged, text kept in step evidence |
+| Confirm and prompt dialogs | VERIFIED | Cancelled, never answered; the step fails with `unexpected-dialog`; the page's destructive request was not sent (tested) |
+| New-tab links (`target=_blank`) | VERIFIED | Opened in the same tab |
+| Windows opened by scripts (`window.open`) | VERIFIED as blocked | Closed; step fails with `popup-closed`. Multi-tab workflows are NOT supported |
+| Frames (iframes) | UNSUPPORTED | A control inside an iframe is reported as not found. Not implemented |
+| Drag and drop | MISSING | No step type |
+| Structured extraction (tables, lists) | PARTIAL | `extract` returns one element's text only |
+| Captcha and "are you a human" pages | UNSUPPORTED | Not detected specially; the step fails as not found. A person must do it |
+| Download size and type limits | PARTIAL | See Z12 |
+| Leaving the allowed sites by clicking a link | UNVERIFIED | Only the `navigate` step and links chosen by row data are origin-checked; a plain click that goes to another site is not blocked (imported workflows ask for approval first) |
+
 ## Summary
 
 Counts across the matrix tables (A to D): about 60 verified, 22 unverified, 13 partial, 3 missing or blocked on the owner, and 2 not available because the prompts were cut off. The biggest real gaps: website sign-ins are not encrypted (Z3), nothing has run against a real mail, AI or public website (U1 to U3), and several screens are implemented but have no test asserting their behaviour (S1 to S3, S5 to S7, S10, S13, S16, S20, S24, S50).

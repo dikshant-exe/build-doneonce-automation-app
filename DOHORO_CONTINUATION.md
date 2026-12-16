@@ -9,7 +9,7 @@ Baseline: `docs/MASTER_REQUIREMENTS_AUDIT.md`. Version 0.7.1.
 - `npm run test:all`: every group 0 failures.
 
 ## Next, in priority order
-1. Browser engine: tabs/popups, frames, dialogs, scrolling, drag and drop, structured extraction. Each needs a real-browser test before it is claimed. Today only the sample portal and a small local site are tested.
+1. Browser engine: frames, drag and drop, table extraction, origin check on plain clicks. (Done in 0.7.2: late content, dialogs, popups, new-tab links, scrolling. See audit section F.)
 2. Batch: pick individual rows to rerun, per-provider send limits, configurable cap (fixed at 100 now).
 3. MCP: scopes and an audit log. Today one token allows all six tools.
 4. Real integrations: only SMTP exists. Gmail, Outlook, Sheets, Slack, Notion, webhooks are not built and must be marked unsupported until they are.

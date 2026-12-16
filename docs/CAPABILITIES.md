@@ -13,6 +13,8 @@
 | Email password and AI key encrypted with the OS secure store | Works in the desktop app | Windows, macOS Keychain, Linux Secret Service. Run from code, or Linux without a keyring: not encrypted, and Settings says so. Not yet tested on a real Windows or Mac keychain |
 | Website sign-ins encrypted on disk while the browser is closed | Works in the desktop app; tested with a real browser session and a test key | Readable while the browser is open or after a crash until restart. Not tested with a real OS keychain. Not encrypted without a secure store |
 | Download size cap and blocked program file types | Works; tested against a local test server | Size is checked while saving, not before |
+| Late-loading pages, scrolling, alerts, confirm dialogs, new-tab links, script pop-ups | Works; tested in a real browser against a local test page | Confirm dialogs are cancelled and reported, never answered. Pop-ups are closed. One tab only |
+| Frames, drag and drop, captchas, tables | Not supported | Reported as "not found" or not offered; a person must do those steps |
 | Matching the portal's sample invoices to drafts | Sample portal only | |
 | Frames, new tabs, drag and drop, captchas | Not supported | |
 | Download, transform, template steps | Partial | In the format; the recorder does not create them |
