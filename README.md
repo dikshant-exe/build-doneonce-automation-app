@@ -50,6 +50,14 @@ It can draft an email or explain a workflow. It only sees names and your one-lin
 
 **Just trying it?** Use the **Sample portal** in the sidebar. Everything in it is fake. See [docs/DEMO.md](docs/DEMO.md).
 
+## What is proven
+
+| Working on your computer | Tested against a live service | Planned |
+| --- | --- | --- |
+| Teaching, compiling, single and CSV runs, review, repair, import and export, MCP, repeat, erase | Nothing yet. Email was tested with a local test server, AI with a stand-in, websites with a small local test site | Real mail and AI providers, public websites, keychain encryption, signed installers |
+
+Two example packages you can import are in [`examples/`](examples).
+
 ## Limits
 
 - Websites differ. Frames, pop-up tabs, drag and drop, captchas and two-step codes during a run are not handled.

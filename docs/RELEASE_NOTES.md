@@ -1,3 +1,9 @@
+## New in 0.6.1
+
+- **Example packages now run anywhere:** an example made on another port is pointed at your own sample portal when imported. Before, it could not run in the desktop app.
+- A second example package: read a client's name from the portal (read only).
+- Updated the checklist and the "what is proven" table so they match what is built.
+
 ## New in 0.6.0
 
 - **Faster with a lot of history:** the database now has indexes.

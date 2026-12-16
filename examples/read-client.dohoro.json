@@ -1,0 +1,145 @@
+{
+  "packageVersion": 1,
+  "exportedAt": "2026-12-16T00:00:00.000Z",
+  "workflows": [
+    {
+      "schemaVersion": 1,
+      "id": "wf_read_client",
+      "version": 1,
+      "name": "Read a client's name from the portal",
+      "description": "Opens the sample portal, opens one client by name and reads the heading. Reads only, so it needs no approval.",
+      "allowedOrigins": [
+        "http://127.0.0.1:3000"
+      ],
+      "capabilities": [
+        "navigate",
+        "read-page"
+      ],
+      "inputs": [
+        {
+          "id": "client",
+          "label": "Client",
+          "type": "string",
+          "required": true,
+          "example": "Aurora Bakery",
+          "runtimeSupplied": false,
+          "help": "The client's name exactly as it appears in the portal list."
+        }
+      ],
+      "steps": [
+        {
+          "id": "s01",
+          "kind": "navigate",
+          "label": "Open the portal",
+          "locators": [
+            {
+              "strategy": "url",
+              "value": "http://127.0.0.1:3000/portal",
+              "weight": 95,
+              "rationale": "example"
+            }
+          ],
+          "bindings": [],
+          "timeoutMs": 15000,
+          "retries": {
+            "max": 1,
+            "backoffMs": 300,
+            "classify": "read"
+          },
+          "expected": {
+            "kind": "url-contains",
+            "value": "/portal"
+          },
+          "sideEffect": "read",
+          "recovery": "fail"
+        },
+        {
+          "id": "s02",
+          "kind": "click",
+          "label": "Open {{client}}",
+          "locators": [
+            {
+              "strategy": "css",
+              "value": "a:has-text(\"{{client}}\")",
+              "weight": 90,
+              "rationale": "link text is the input"
+            }
+          ],
+          "bindings": [
+            {
+              "value": "{{client}}",
+              "input": "client",
+              "transform": "none"
+            }
+          ],
+          "timeoutMs": 15000,
+          "retries": {
+            "max": 1,
+            "backoffMs": 300,
+            "classify": "read"
+          },
+          "expected": {
+            "kind": "url-contains",
+            "value": "/portal/clients/"
+          },
+          "sideEffect": "read",
+          "recovery": "pause-for-repair"
+        },
+        {
+          "id": "s03",
+          "kind": "extract",
+          "label": "Read the client heading",
+          "locators": [
+            {
+              "strategy": "css",
+              "value": "h1",
+              "weight": 80,
+              "rationale": "page title"
+            }
+          ],
+          "bindings": [],
+          "timeoutMs": 10000,
+          "retries": {
+            "max": 1,
+            "backoffMs": 300,
+            "classify": "read"
+          },
+          "expected": {
+            "kind": "none",
+            "value": ""
+          },
+          "sideEffect": "read",
+          "recovery": "pause-for-repair"
+        }
+      ],
+      "preconditions": [],
+      "postconditions": [],
+      "review": {
+        "required": false,
+        "kinds": [
+          "message-draft"
+        ],
+        "note": "Read only."
+      },
+      "outputs": [
+        {
+          "id": "s03",
+          "kind": "text",
+          "label": "Client name"
+        }
+      ],
+      "provenance": {
+        "notes": [
+          "Hand-written example"
+        ],
+        "llmAssisted": false
+      }
+    }
+  ],
+  "includes": {
+    "runData": false,
+    "credentials": false,
+    "sessionState": false,
+    "evidence": false
+  }
+}

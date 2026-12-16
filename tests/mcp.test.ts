@@ -6,7 +6,7 @@ import { chromium } from "playwright";
 
 const BASE = "http://127.0.0.1:3100";
 const auth = { "content-type": "application/json", authorization: "Bearer test-token" };
-const example = readFileSync("examples/invoice-email.doneonce.json", "utf8");
+const example = readFileSync("examples/invoice-email.dohoro.json", "utf8");
 
 async function api(path: string, body?: unknown) {
   const res = await fetch(BASE + path, { method: body === undefined ? "GET" : "POST", headers: auth, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -69,7 +69,7 @@ describe("MCP and workflow packages", () => {
       const count = async () => (await api("/api/workflows")).json.workflows.length;
       const before = await count();
       await page.goto(`${BASE}/library`);
-      await page.locator('input[type="file"]').setInputFiles("examples/invoice-email.doneonce.json");
+      await page.locator('input[type="file"]').setInputFiles("examples/invoice-email.dohoro.json");
       await page.getByText("Imported workflow package.").waitFor();
       assert.equal(await count(), before + 1);
       const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export" }).first().click()]);

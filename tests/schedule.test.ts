@@ -49,3 +49,24 @@ describe("repeat and erase", { timeout: 200_000 }, () => {
     assert.equal((await api("/api/health")).json.ok, true, "still works afterwards");
   });
 });
+
+describe("example packages", { timeout: 120_000 }, () => {
+  it("the read-only example runs on this app's own sample portal and returns the client name", async () => {
+    const { readFileSync } = await import("node:fs");
+    const imported = await api("/api/workflows", JSON.parse(readFileSync("examples/read-client.dohoro.json", "utf8")));
+    assert.equal(imported.status, 200, JSON.stringify(imported.json));
+    const id = imported.json.workflowIds[0];
+    await api(`/api/workflows/${id}/actions`, { action: "confirm-review" });
+    const run = await api("/api/runs", { workflowId: id, mode: "single", input: { client: "Aurora Bakery" } });
+    assert.equal(run.status, 200, JSON.stringify(run.json));
+    const runId = run.json.id ?? run.json.runId ?? run.json.run?.id;
+    let last: any;
+    for (let i = 0; i < 60; i++) {
+      last = (await api(`/api/runs/${runId}`)).json;
+      if (["completed", "failed"].includes((last.run ?? last).status)) break;
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    assert.equal((last.run ?? last).status, "completed", JSON.stringify(last).slice(0, 600));
+    assert.match(JSON.stringify(last), /Aurora Bakery/);
+  });
+});

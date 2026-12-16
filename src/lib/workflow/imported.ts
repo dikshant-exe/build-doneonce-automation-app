@@ -17,10 +17,26 @@ function webUrl(value: string): URL | null {
 }
 
 /** Only our own sample portal, on our own port. Another local service is not a sample. */
+function moveSamplePortalHere(spec: WorkflowSpec, ownPort: string): WorkflowSpec {
+  const own = `http://127.0.0.1:${ownPort}`;
+  const urls = spec.steps.filter((s) => s.kind === "navigate").map((s) => webUrl(s.locators.find((l) => l.strategy === "url")?.value ?? ""));
+  const origins = spec.allowedOrigins.map(webUrl);
+  const portalOnly = urls.length > 0 && urls.every((u) => u && LOCAL.test(u.hostname) && (u.pathname === "/portal" || u.pathname.startsWith("/portal/")));
+  if (!portalOnly || !origins.every((u) => u && LOCAL.test(u.hostname))) return spec;
+  const move = (v: string) => v.replace(/^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?/, own);
+  return {
+    ...spec,
+    allowedOrigins: [...new Set(spec.allowedOrigins.map(move))],
+    steps: spec.steps.map((s) => (s.kind === "navigate" ? { ...s, locators: s.locators.map((l) => (l.strategy === "url" ? { ...l, value: move(l.value) } : l)) } : s)),
+  };
+}
+
 const isSample = (u: URL, port: string) => LOCAL.test(u.hostname) && u.port === port && (u.pathname === "/portal" || u.pathname.startsWith("/portal/"));
 
 export function hardenImported(spec: WorkflowSpec, ownPort: string): { spec: WorkflowSpec } | { error: string } {
   if (spec.steps.length > 300 || spec.inputs.length > 100) return { error: "This workflow is too large to import." };
+  // An example made on another port still means "the sample portal": point it at this one.
+  spec = moveSamplePortalHere(spec, ownPort);
   const origins = spec.allowedOrigins.map(webUrl);
   if (origins.some((u) => !u)) return { error: "Every allowed website must be a full http or https address." };
   // Check the very target the runner will open, whatever it calls itself.

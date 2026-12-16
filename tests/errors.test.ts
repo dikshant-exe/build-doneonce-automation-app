@@ -7,7 +7,7 @@ import { chromium } from "playwright";
 
 const BASE = "http://127.0.0.1:3100";
 const headers = { "content-type": "application/json", authorization: "Bearer test-token" };
-const example = readFileSync("examples/invoice-email.doneonce.json", "utf8");
+const example = readFileSync("examples/invoice-email.dohoro.json", "utf8");
 
 async function send(method: string, path: string, body?: string) {
   const res = await fetch(BASE + path, { method, headers, body });

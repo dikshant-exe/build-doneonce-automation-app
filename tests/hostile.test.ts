@@ -53,12 +53,19 @@ describe("hostile input", () => {
   });
 
   it("gates downloads and treats a local service that is not the sample as a real site", () => {
-    const spec = shared("http://127.0.0.1:8080/portal", "http://127.0.0.1:8080", [
+    const spec = shared("http://127.0.0.1:8080/admin", "http://127.0.0.1:8080", [
       { id: "2", kind: "download", label: "Get", locators: [{ strategy: "text", value: "Delete" }], approval: false },
     ]);
     const out = hardenImported(spec as never, "3100");
     assert.ok("spec" in out);
     assert.equal(out.spec.steps[1]!.approval, true);
+  });
+
+  it("points an example made on another port at this app's sample portal", () => {
+    const out = hardenImported(shared("http://127.0.0.1:3000/portal", "http://127.0.0.1:3000") as never, "3100");
+    assert.ok("spec" in out);
+    assert.deepEqual(out.spec.allowedOrigins, ["http://127.0.0.1:3100"]);
+    assert.equal(out.spec.steps[0]!.locators[0]!.value, "http://127.0.0.1:3100/portal");
   });
 
   it("does not freeze on an endless value", async () => {

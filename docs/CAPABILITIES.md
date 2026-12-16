@@ -13,5 +13,6 @@
 | Matching the portal's sample invoices to drafts | Sample portal only | |
 | Frames, new tabs, drag and drop, captchas | Not supported | |
 | Download, transform, template steps | Partial | In the format; the recorder does not create them |
-| Scheduling runs | Not built | |
+| Repeat a workflow daily or weekly | Works | Only while the app is open; steps that ask first still wait |
+| Erase all saved data | Works | Settings |
 | Signed installers, automatic updates | Not built | |
