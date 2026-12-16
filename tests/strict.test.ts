@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { logError } from "../src/lib/log";
+import { migrate } from "drizzle-orm/libsql/migrator";
 import { proxy } from "../src/proxy";
 import { isDue } from "../src/lib/schedule";
 import { LEGAL_VERSION } from "../src/lib/legal";
@@ -107,5 +108,40 @@ describe("saved passwords", () => {
     assert.equal(readSettings().smtp?.password, "");
     assert.equal(publicSettings().smtp?.hasPassword, false);
     delete process.env.DONEONCE_KEY;
+  });
+});
+
+describe("interrupted run", () => {
+  it("is marked interrupted after a restart, and a write that may have happened is not replayed", async () => {
+    process.env.DONEONCE_DB = join(mkdtempSync(join(tmpdir(), "restart-")), "t.db");
+    const { db } = await import("../src/db");
+    await migrate(db, { migrationsFolder: "drizzle" });
+    const { createRun, createStepRows, createWorkflowFromSpec, getRun, listSteps, patchRun } = await import("../src/lib/store");
+    const { reconcileInterruptedRuns } = await import("../src/lib/runtime/runner");
+    const { runSteps } = await import("../src/db/schema");
+    const { eq } = await import("drizzle-orm");
+    const { validateSpec } = await import("../src/lib/workflow/schema");
+    const checked = validateSpec({
+      schemaVersion: 1, id: "r", version: 1, name: "Restart test", description: "", allowedOrigins: ["http://127.0.0.1:3100"], inputs: [],
+      steps: [
+        { id: "a", kind: "navigate", label: "Open", sideEffect: "read" },
+        { id: "b", kind: "click", label: "Save", sideEffect: "external-write", retries: { max: 0, backoffMs: 0, classify: "external-write" } },
+      ],
+    });
+    assert.ok(checked.ok, JSON.stringify(checked));
+    const spec = (checked as { spec: Parameters<typeof createStepRows>[1] }).spec;
+    const wf = await createWorkflowFromSpec(spec, { note: "test" });
+    const run = await createRun({ workflowId: wf.id, workflowVersion: 1, mode: "single", input: {} });
+    await createStepRows(run.id, spec);
+    // The server died while both steps were mid-flight.
+    await db.update(runSteps).set({ status: "running" }).where(eq(runSteps.runId, run.id));
+    await patchRun(run.id, { status: "running" });
+
+    await reconcileInterruptedRuns();
+
+    assert.equal((await getRun(run.id))!.status, "interrupted");
+    const steps = await listSteps(run.id);
+    assert.equal(steps.find((x) => x.stepId === "a")!.status, "pending", "a read may simply run again");
+    assert.equal(steps.find((x) => x.stepId === "b")!.status, "uncertain", "a write that may have happened is never replayed");
   });
 });

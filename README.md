@@ -69,7 +69,7 @@ Two example packages you can import are in [`examples/`](examples).
   If your computer has none (some Linux setups) or you run from the code, they are not encrypted, and Settings says so.
   Website sign-ins live in the Dohoro browser's own profile and are not encrypted by Dohoro, so protect your computer account.
 
-Details: [docs/CAPABILITIES.md](docs/CAPABILITIES.md).
+Details: [docs/CAPABILITIES.md](docs/CAPABILITIES.md). Honest status of every requirement: [docs/MASTER_REQUIREMENTS_AUDIT.md](docs/MASTER_REQUIREMENTS_AUDIT.md). Problems: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
 ## Run from the code
 

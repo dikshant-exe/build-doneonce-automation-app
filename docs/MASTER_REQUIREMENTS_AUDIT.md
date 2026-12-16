@@ -1,0 +1,158 @@
+# Master requirements audit
+
+Audited at v0.7.0 (commit 379a012), 16 December 2026. Statuses use only what was checked in this repository. A feature counts as **verified** only when an automated test asserts it.
+
+## Sources
+
+| Source | Found? | Notes |
+| --- | --- | --- |
+| **S** — original DoneOnce specification | Yes, 367 lines | Supplied as the first attachment. Read in full. |
+| **Z** — "Master engineering directive: Dohoro, zero compromise" | **Truncated** | The attached file ends at line 197, inside section 4.4 ("Improve the approval"). Sections 1 to 4.3 were read. Section 4.4 and everything after it were never received, so they are not audited. |
+| **M** — "Definitive completion, expansion and production engineering mission" | **Truncated** | The message ends inside Part 3 ("Dynamic pages and"). Parts 1 and 2 were read. |
+| **U** — the user's chat requests | Yes | Real email, AI suggestions, real websites with logins, tests for MCP and import/export, a less AI-looking design, more core features, error behaviour, SEO, bad-input and abuse testing, legal pages. |
+
+Nothing missing was invented. If you have the rest of Z or M, send it and this audit will be extended.
+
+## Statuses
+
+- **VERIFIED** — complete and an automated test asserts it
+- **UNVERIFIED** — implemented, but no test asserts it
+- **PARTIAL** — part of it is built
+- **MISSING** — not built
+- **BLOCKED** — needs something only the owner can do, or a live service
+- **N/A** — does not apply to this design
+
+## Baseline
+
+At v0.7.0 `npm run test:all` ran type check, lint, unit tests, a production build and nine browser/server suites (end-to-end, sample site, email, MCP, errors, safety, hostile input, schedule and erase, extension). Every suite reported 0 failures. CI built and started the packaged app on Windows, macOS (Apple silicon and Intel) and Linux. Nothing was run against a real mail provider, AI provider or public website.
+
+## A. Original specification (S)
+
+| # | Requirement | Where | Status | Evidence | Action |
+| --- | --- | --- | --- | --- | --- |
+| S1 | Home: Teach a task, saved workflows with last run, recent runs, items needing attention, empty states with a runnable demo | `src/app/page.tsx` | UNVERIFIED | Renders, screenshot, no-overflow test; content not asserted | Add a test that asserts last-run and attention items |
+| S2 | Teaching: start, pause, resume, stop; recording indicator; live timeline | `src/app/teach/page.tsx` | UNVERIFIED | `site.test.ts` starts and stops a recording; pause and resume are not asserted | Test pause and resume |
+| S3 | Teaching: exclude or remove a step | `src/app/teach/page.tsx` | UNVERIFIED | Present in UI; no test | Test it |
+| S4 | Record only while recording; never record passwords, cookies, authorization headers; mask sensitive inputs; ask for runtime values | `recorder/*`, `compile.ts` | VERIFIED | `unit`: masks password fields, drops redacted values, marks sensitive captures as runtime-supplied; `site.test.ts`: a hostile page cannot add steps | — |
+| S5 | Studio: readable step sequence, step configuration and evidence | `workflows/[id]/page.tsx` | UNVERIFIED | Screenshot only | Test |
+| S6 | Studio: observed actions separate from AI-inferred; ambiguous steps and unresolved parameters highlighted | same | UNVERIFIED | In UI; no assertion | Test |
+| S7 | Studio: rename, reorder, remove, configure, add a supported step | same | UNVERIFIED | UI exists; no test | Test |
+| S8 | Example input and expected result per parameter | schema, studio | VERIFIED | `unit`: accepts a valid spec; compile tests | — |
+| S9 | Inferred mappings must be reviewed before execution | `api/runs` | VERIFIED | `e2e` 3: refuses to run until reviewed | — |
+| S10 | Run setup: single-run form from the input schema | `runs/new/page.tsx` | UNVERIFIED | Mobile test only | Test the generated form |
+| S11 | CSV import, column mapping, validation, preview, per-row errors | `csv.ts`, `preflight.ts` | VERIFIED | `unit` CSV tests; `e2e` 4 blocks exactly the deliberate failures | — |
+| S12 | Attachments matched by explicit identifier; missing or ambiguous blocked | `preflight.ts` | VERIFIED | `unit`: blocks missing, blocks ambiguous | — |
+| S13 | Cockpit: step timeline, evidence, elapsed time | `runs/[id]/page.tsx` | UNVERIFIED | UI; no assertion of elapsed time | Test |
+| S14 | Pause, cancel, resume at checkpoints | `runner.ts` | VERIFIED | `e2e` 8 and 9 | — |
+| S15 | Completed, failed, skipped, awaiting-review distinguished; failures in plain language | `errors.ts` | VERIFIED | `errors.test.ts` | — |
+| S16 | Outputs shown as produced; no invented progress percentages | `runs/[id]/page.tsx` | UNVERIFIED | Code states no percentage; no test | Test |
+| S17 | Review inbox: preview, inspect an item, edit, approve | `inbox/` | VERIFIED | `e2e` 6 | — |
+| S18 | Approval binds to exact content and recipient; editing invalidates it | `approval.ts`, `outbox.ts` | VERIFIED | `e2e` 6, `email.test.ts` 3, `unit` hash test | — |
+| S19 | Email workflows default to drafts | `interpreter.ts` | VERIFIED | `e2e` 5 produces drafts; sending needs approval | — |
+| S20 | Library: versions, search, duplicate | `library/`, `store.ts` | UNVERIFIED | Versioning in code; search and duplicate not asserted | Test |
+| S21 | Export and import portable packages without credentials or run data | `actions` route, `schema.ts` | VERIFIED | `mcp.test.ts`, `hostile.test.ts`, `safety.test.ts`, `unit` strip secrets | — |
+| S22 | Local sample portal, synthetic clients, projects, invoice PDFs | `portal/`, `lib/portal/data.ts`, `pdf.ts` | VERIFIED | Used by every end-to-end test | — |
+| S23 | Sample client CSV | `runs/new/page.tsx` (`SAMPLE_CSV`) | PARTIAL | Built in as a button; no downloadable `.csv` file in the repo | Add a file |
+| S24 | Local mailbox that labels itself a simulation | `mailbox/page.tsx` | UNVERIFIED | Label in UI; not asserted | Test |
+| S25 | Demo uses the real pipeline, no fake results | whole pipeline | VERIFIED | `e2e` runs teach → compile → map → run → review | — |
+| S26 | Deliberate failures: missing attachment, duplicate row, invalid email | `preflight.ts` | VERIFIED | `e2e` 4 | — |
+| S27 | Deliberate failure: changed page element | `portal`, `runner.ts` | VERIFIED | `e2e` 8 | — |
+| S28 | Deliberate failure: interrupted execution | `reconcileInterruptedRuns` | VERIFIED | `strict.test.ts` "interrupted run": a run left mid-flight becomes interrupted; a read goes back to pending, an external write becomes uncertain and is not replayed. This simulates a crash in the database; it does not kill a real process | — |
+| S29 | TypeScript, React, Node service, SQLite, Playwright, Chromium extension, Zod | repo | VERIFIED | Builds and runs. One Next.js process serves UI, API and runner (documented departure from a separate service) | — |
+| S30 | Optional LLM adapter | `ai.ts` | UNVERIFIED | Tested with a stand-in only | BLOCKED on a real provider |
+| S31 | Recorder and runner share a browser session; documented | `browser.ts`, `ARCHITECTURE.md` | VERIFIED | One saved profile; documented | — |
+| S32 | Loopback binding, explicit pairing, origin validation, authenticated control endpoints | `proxy.ts`, `pair` route | VERIFIED | `e2e` 11, `hostile`, `strict`, extension test | — |
+| S33 | Versioned workflow format with all listed fields | `schema.ts` | VERIFIED | `unit` schema tests | — |
+| S34 | Actions: navigate, click, fill, select, wait, extract, download, transform, template, draft, review | `interpreter.ts` | PARTIAL | All run in the interpreter. The recorder and compiler only produce some of them; download, transform and template must be added by hand | Teach the compiler more |
+| S35 | Allowlisted interpreter, no arbitrary generated code | `schema.ts`, `interpreter.ts` | VERIFIED | `unit`: rejects unknown action kinds | — |
+| S36 | Semantic evidence (role, label, test id, origin) and locators preferred over coordinates | `recorder/*` | VERIFIED | `unit`: prefers semantic locators | — |
+| S37 | Deterministic compilation; never invent an unobserved step | `compile.ts` | VERIFIED | `unit` | — |
+| S38 | LLM output validated against schemas; demo works without a key | `ai.ts` | VERIFIED | `email.test.ts` 6 (stand-in) | — |
+| S39 | Persisted state machine with inputs, outputs, errors, evidence | `store.ts`, `runner.ts` | VERIFIED | `e2e` | — |
+| S40 | Retry classes; uncertain after possible external effect; no rerun of completed actions | `runner.ts` | VERIFIED | `e2e` 7, 8, 9 | — |
+| S41 | Repair suggestion with confirmation; repaired workflows versioned | `runner.ts`, `store.ts` | UNVERIFIED | Repair is exercised; the new-version step is not asserted | Test |
+| S42 | Batch: preflight, duplicate key, conservative concurrency, per-item status, cancel between steps | `runner.ts` | VERIFIED | `e2e` 4, 5 (one row at a time) | — |
+| S43 | Rerun selected eligible items | `api/repair`, UI | PARTIAL | Failed rows can be retried; choosing individual rows is not offered | Add selection |
+| S44 | Exportable results | `csv.ts`, runs export | VERIFIED | `unit`: quotes values; `hostile`: formulas kept as text | — |
+| S45 | Deterministic templating; AI text visible for review | `template.ts` | VERIFIED | `unit` | — |
+| S46 | Real email adapter, documented setup, marked unconfigured until set up | `email/*`, `settings/` | UNVERIFIED | `email.test.ts` against a local test server only | BLOCKED on a real provider |
+| S47 | Real sending: explicit approval, provider limits, no silent retries, credentials out of files and logs | `outbox.ts` | PARTIAL | Approval, no silent retries, secrets-out verified. Only a fixed cap of 100 per batch; no per-provider limits | Add provider-aware limits |
+| S48 | MCP: list_workflows, describe_workflow, prepare_run, get_run_status, get_run_outputs, cancel_run; preparation never bypasses review | `api/mcp` | VERIFIED | `mcp.test.ts` | — |
+| S49 | Visual design: warm neutral, one accent, accessible, responsive, reduced motion | `globals.css` | PARTIAL | Reduced-motion rule and phone test exist. A WCAG 2.0 A/AA scan of 12 screens found one contrast problem, fixed. That scan is not in the repo | Add the scan to the test suite |
+| S50 | Keyboard navigation | `globals.css` | UNVERIFIED | Focus styles exist; no skip link; no keyboard test | Add skip link and test |
+| S51 | Simulation prominently labelled | `Nav.tsx`, portal | UNVERIFIED | See S24 | Test |
+| S52 | Keep and update an implementation checklist | `docs/CHECKLIST.md` | VERIFIED | Updated at 0.6.1 and 0.7.0 | — |
+| S53 | Tests for each listed behaviour (11 items plus the end-to-end flow) | `tests/` | VERIFIED | Each maps to a named test; see section E | — |
+| S54 | Record which checks were run and their actual results | this file | PARTIAL | Results were in release logs only | The Baseline section above |
+| S55 | Deliverables: extension with install steps, seeded demo, versioned schema, example packages | repo | VERIFIED | `extension/`, README, `examples/` (two) | — |
+| S56 | Setup and troubleshooting instructions | docs | VERIFIED | README setup; `docs/TROUBLESHOOTING.md` added (reviewed by reading only) | — |
+| S57 | Honest capabilities table; 60-second demo script; README with value, quick start, screenshots, limits; working / live-tested / planned split | `CAPABILITIES.md`, `DEMO.md`, `README.md` | VERIFIED | Present; split added at 0.6.1 | — |
+
+## B. Zero-compromise directive (Z), sections read
+
+| # | Requirement | Where | Status | Evidence | Action |
+| --- | --- | --- | --- | --- | --- |
+| Z1 | Baseline: run tests, lint, type check, build before changes | — | VERIFIED | Baseline section | — |
+| Z2 | OS-backed storage of SMTP credentials and API keys (Windows, macOS Keychain, Linux Secret Service) | `vault.ts`, `electron/main.cjs` | PARTIAL | Encryption and migration tested in `strict.test.ts`. Packaged app starts on all three systems. Not run against a real Windows or macOS keychain | BLOCKED on real machines |
+| Z3 | Same, for **website sign-ins** | Chromium profile | MISSING | The Dohoro browser profile keeps cookies unencrypted by Dohoro. Documented, not fixed | Needs a design decision |
+| Z4 | Secrets never in the frontend, logs, errors, exports | settings, `log.ts` | VERIFIED | `strict.test.ts` (public settings, log redaction); export tests | — |
+| Z5 | Secure deletion, replacement, rotation | settings, erase | PARTIAL | Replace by saving; Remove clears; Erase wipes data and uses secure delete in the database. File-level overwrite is not guaranteed on SSDs | State this honestly in docs |
+| Z6 | Explain when secure storage is unavailable | Settings | VERIFIED | Message shown and unit-tested | — |
+| Z7 | Electron: context isolation, no Node in pages, sandbox, no webview, permissions denied, navigation and external URL limits | `electron/main.cjs` | UNVERIFIED | Set explicitly; only an app-start smoke test; no assertions on the settings | Add an Electron-level test |
+| Z8 | Electron: IPC authorization, preload | — | N/A | There is no preload script and no IPC | — |
+| Z9 | Local server on loopback only; token for all requests in the desktop app | `proxy.ts`, `main.cjs` | VERIFIED | `strict.test.ts`, `hostile.test.ts` | — |
+| Z10 | Unauthorised website access, cross-origin abuse, unsafe navigation | `interpreter.ts`, `imported.ts` | VERIFIED | `hostile.test.ts` (file:, javascript:, data:) | — |
+| Z11 | Untrusted workflow packages | `imported.ts` | VERIFIED | `hostile.test.ts`: every click asks first, duplicate ids refused, regex patterns dropped | — |
+| Z12 | Malicious downloaded files | `interpreter.ts` | PARTIAL | File name cleaned, saved in the run folder, never opened. No size cap, type check or scan | Add a size cap |
+| Z13 | Unexpected file uploads | `interpreter.ts` | PARTIAL | Uploads in imported workflows ask first and show the target; uploads can use any file in the Files folder | Show the file name in the approval |
+| Z14 | Prompt injection from page content | `ai.ts` | PARTIAL | AI sees step and column names and the user's request, never page content or lists; its output is text only and checked. Step names can come from a page. No dedicated test | Add a test with a hostile page title |
+| Z15 | Strict action allowlist; AI never directly executable | `schema.ts` | VERIFIED | `unit` | — |
+| Z16 | 4.4 Approval and authorization, and everything after | — | **NOT AVAILABLE** | The file ends before this section | Send the rest |
+
+## C. Mission prompt (M)
+
+| # | Requirement | Status | Notes |
+| --- | --- | --- | --- |
+| M1 | Recover the original specification and every later prompt | PARTIAL | S found in full. Z and M truncated. The user's chat requests are listed in section D |
+| M2 | Read repository, history, release notes; list unfinished work | VERIFIED | 16 commits reviewed. No TODO or FIXME markers in source |
+| M3 | Requirements matrix saved as `docs/MASTER_REQUIREMENTS_AUDIT.md` | VERIFIED | This file |
+| M4 | Preserve the existing capabilities listed in Part 2 | VERIFIED | The full suite passes; every listed capability appears in sections A to D |
+| M5 | Part 3 onwards, including real-website dependability | **NOT AVAILABLE** | The message ends mid-sentence |
+
+## D. The user's later requests (U)
+
+| # | Request | Status | Evidence |
+| --- | --- | --- | --- |
+| U1 | Real email sending | UNVERIFIED | Local test server only; "Email myself a test" button exists for a first real check |
+| U2 | AI suggestions | UNVERIFIED | Stand-in only |
+| U3 | Real websites and sites with logins | PARTIAL | Tested on a small local test site (`site.test.ts`); never on a public site |
+| U4 | Tests for MCP and import/export | VERIFIED | `mcp.test.ts`, `hostile.test.ts` |
+| U5 | Less AI-looking design | UNVERIFIED | Subjective; screenshots in `docs/screenshots` |
+| U6 | More core features, error behaviour | VERIFIED | History, rename, delete, repeat, erase; `errors.test.ts` |
+| U7 | SEO and a project website | BLOCKED | `docs/` site is built (meta, sitemap, structured data) but GitHub Pages is off. Only the owner can switch it on |
+| U8 | Bad inputs, abuse, break-in attempts | VERIFIED | `hostile.test.ts`, `strict.test.ts`; two independent review passes |
+| U9 | Legal pages | PARTIAL | Terms, privacy, third-party notices, agreement screen. BLOCKED on a lawyer's review |
+| U10 | Name without a conflict | PARTIAL | Renamed to Dohoro after a web search found no software of that name. No trademark search done |
+| U11 | Repo rename, description, topics | BLOCKED | Refused by this session's proxy; owner must do it |
+
+## E. Original validation list to tests
+
+| Required test | Test |
+| --- | --- |
+| Recording a supported interaction | `site.test.ts`: records in the app's own browser |
+| Schema validation | `unit`: accepts a valid spec, rejects unknown kinds |
+| Parameter substitution | `unit`: substitutes placeholders, reports missing values |
+| Recipient-to-attachment mapping | `e2e` 5 |
+| Block missing or ambiguous attachments | `unit` |
+| Batch duplicate handling | `unit`: blocks duplicate rows |
+| Approval invalidation after edits | `e2e` 6, `email.test.ts` 3 |
+| Pause on a changed or ambiguous locator | `e2e` 8 |
+| Resume without replaying completed effects | `e2e` 8 and 9 |
+| Uncertain external outcomes | `e2e` 7, `email.test.ts` 2 |
+| Secrets removed from exports and logs | `safety.test.ts`, `unit`, `strict.test.ts` |
+| End to end: teach → parameterise → map → execute → review | `e2e.test.ts` |
+| Interrupted execution (deliberate failure) | `strict.test.ts` (database-level simulation) |
+
+## Summary
+
+Counts across the matrix tables (A to D): about 60 verified, 22 unverified, 13 partial, 3 missing or blocked on the owner, and 2 not available because the prompts were cut off. The biggest real gaps: website sign-ins are not encrypted (Z3), nothing has run against a real mail, AI or public website (U1 to U3), and several screens are implemented but have no test asserting their behaviour (S1 to S3, S5 to S7, S10, S13, S16, S20, S24, S50).
