@@ -108,6 +108,10 @@ Preparing a run never starts it.
 Optional, for recording the sample portal in your own Chrome when running from code:
 `chrome://extensions` → Developer mode → **Load unpacked** → `extension/`.
 
+## Verify a download
+
+Each release lists a `SHA256SUMS.txt` and a software bill of materials (`dohoro-sbom.cdx.json`, CycloneDX) next to the installers. To check a file, run `sha256sum <file>` (Linux), `shasum -a 256 <file>` (macOS) or `Get-FileHash <file>` (Windows) and compare it with the line in `SHA256SUMS.txt`. The installers are **not code-signed**, so Windows and macOS will warn you the first time you open them.
+
 ## Terms, privacy and licence
 
 Free to use, with no warranty. [Terms](LICENSE) · [Privacy](docs/privacy.html) · [Third-party notices](public/third-party-notices.txt). Only automate websites you are allowed to, and email only people who expect to hear from you.

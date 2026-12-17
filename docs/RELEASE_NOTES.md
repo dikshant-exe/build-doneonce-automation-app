@@ -1,3 +1,8 @@
+## New in 0.7.9
+
+- **Captchas:** when a page asks you to prove you are a person, Dohoro says so and pauses instead of reporting a broken workflow. It never tries to solve them.
+- **Verify your download:** releases now include a checksum list and a software bill of materials. See the README. Installers are still not code-signed.
+
 ## New in 0.7.8
 
 - **Allowed sites can be edited** (workflow page, Policy tab): add a site such as a sign-in page, or stop allowing one. Only web addresses are accepted, and the server checks them too.

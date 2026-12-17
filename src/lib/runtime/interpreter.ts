@@ -412,7 +412,21 @@ function watch(page: Page): PageEvents {
 async function runStep(step: WorkflowStep, ctx: ExecContext): Promise<ExecResult> {
   const events = watch(ctx.page);
   events.alerts.length = events.questions.length = events.popups.length = 0;
-  const result = await runStepInner(step, ctx);
+  let result: ExecResult;
+  try {
+    result = await runStepInner(step, ctx);
+  } catch (err) {
+    // A page that wants proof of being human is not a broken workflow. Say so.
+    if (err instanceof StepError && (err.code === "locator-not-found" || err.code === "ambiguous-target") && (await humanCheckShown(ctx.page))) {
+      throw new StepError({
+        code: "human-check",
+        message: `The page is asking you to prove you are a person (a captcha or similar), so "${step.label}" could not continue.`,
+        hint: "Dohoro never tries to get past these. Open the page yourself, complete the check, then resume the run.",
+        evidence: err.evidence,
+      });
+    }
+    throw err;
+  }
   await assertStillOnAllowedSite(ctx);
   // Give a pop-up or dialog started by the last action a moment to show up.
   if (step.kind === "click" || step.kind === "press" || step.kind === "select") await ctx.page.waitForTimeout(150);
@@ -432,6 +446,20 @@ async function runStep(step: WorkflowStep, ctx: ExecContext): Promise<ExecResult
   }
   if (events.alerts.length) result.evidence = { ...result.evidence, alerts: [...events.alerts] };
   return result;
+}
+
+const CHALLENGE_FRAME = /recaptcha|hcaptcha|challenges\.cloudflare\.com|turnstile|arkoselabs|funcaptcha/i;
+const CHALLENGE_TEXT = /verify (that )?you(?:'|’)?re (a )?(human|not a robot)|are you a robot|i(?:'|’)?m not a robot|complete the captcha|security check to continue|checking if the site connection is secure/i;
+
+/** True when the page shows a captcha or a "prove you are human" screen. */
+async function humanCheckShown(page: Page): Promise<boolean> {
+  try {
+    if (page.frames().some((f) => CHALLENGE_FRAME.test(f.url()))) return true;
+    const text = await page.locator("body").innerText({ timeout: 1500 });
+    return CHALLENGE_TEXT.test(text.slice(0, 20000));
+  } catch {
+    return false;
+  }
 }
 
 /**

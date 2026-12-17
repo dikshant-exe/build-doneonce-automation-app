@@ -1,6 +1,6 @@
 # Dohoro continuation
 
-Baseline: `docs/MASTER_REQUIREMENTS_AUDIT.md`. Version 0.7.8.
+Baseline: `docs/MASTER_REQUIREMENTS_AUDIT.md`. Version 0.7.9.
 
 ## Done this phase
 - Website sign-ins encrypted at rest while the browser is closed (`src/lib/profile-vault.ts`), tested with a real browser.

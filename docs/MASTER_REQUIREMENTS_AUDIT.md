@@ -176,6 +176,18 @@ At v0.7.0 `npm run test:all` ran type check, lint, unit tests, a production buil
 | Scheduling while the app is closed | MISSING | Repeat only runs while Dohoro is open (stated in the app) |
 | Failure notifications | MISSING | Failures show in the app only |
 
+## E4. Release readiness (continuation mission, section 10)
+
+| Capability | Status | Evidence / limit |
+| --- | --- | --- |
+| Windows, macOS (Apple silicon and Intel), Linux installers built in CI, started in a smoke test | VERIFIED in CI | Release workflow; never installed by hand by the maintainer |
+| Reproducible builds | PARTIAL | Pinned lockfile and `npm ci`; builds are not compared bit for bit |
+| Checksums and software bill of materials with each release | IMPLEMENTED BUT UNVERIFIED | Added to the release workflow in 0.7.9; the SBOM command was run locally (69 production components). The workflow step has not yet run in CI |
+| Code signing and notarization | BLOCKED | Needs paid certificates and accounts. Installers are unsigned and the README says so |
+| Automatic updates and rollback | MISSING | Updating means installing the new version; your data and migrations carry over, and a backup can be taken first |
+| SEO, sitemap, robots, public docs | PARTIAL | Built (`docs/`), but GitHub Pages is off until the owner enables it |
+| Legal pages | PARTIAL | Written, not reviewed by a lawyer; no compliance claims are made |
+
 ## F. Browser engine (continuation mission, section 2)
 
 All rows below are tested in a real browser against a small local test page (`tests/engine.test.ts`, `tests/downloads.test.ts`). None has been tried on a public website.
@@ -192,7 +204,7 @@ All rows below are tested in a real browser against a small local test page (`te
 | Frames from another site | VERIFIED as refused | Never searched or clicked (embedded payment forms, ads); reported as not found |
 | Drag and drop | MISSING | No step type |
 | Structured extraction (tables, lists) | VERIFIED | `extract` on a table returns rows keyed by heading (at most 200), on a list returns items; anything else returns text. Tested on a simple table only: merged cells and nested tables are not handled |
-| Captcha and "are you a human" pages | UNSUPPORTED | Not detected specially; the step fails as not found. A person must do it |
+| Captcha and "are you a human" pages | VERIFIED (detection) | `engine.test.ts`: a step that cannot continue behind a captcha frame or "verify you are human" text fails as `human-check` with plain wording and, like a changed page, pauses for you. Dohoro never tries to solve one. Detection is by well-known names and phrases, so an unusual challenge shows as a missing control |
 | Download size and type limits | PARTIAL | See Z12 |
 | Leaving the allowed sites by clicking a link | VERIFIED | After every step the page's site is checked against the workflow's allowed sites; a move elsewhere stops the run and blanks the tab (`engine.test.ts`). Redirect-based sign-ins (single sign-on) need their site added to the allowed list |
 

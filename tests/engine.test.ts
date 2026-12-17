@@ -36,7 +36,7 @@ before(async () => {
       return res.end("ok");
     }
     res.setHeader("content-type", "text/html");
-    res.end(req.url === "/next" ? "<title>Next page</title><p>Next</p>" : req.url === "/frame" ? "<button>Same-site frame button</button>" : HOME.replaceAll("FOREIGN", foreignOrigin));
+    res.end(req.url === "/next" || req.url?.startsWith("/recaptcha") ? "<title>Next page</title><p>Next</p>" : req.url === "/frame" ? "<button>Same-site frame button</button>" : HOME.replaceAll("FOREIGN", foreignOrigin));
   });
   foreign = createServer((_req, res) => {
     res.setHeader("content-type", "text/html");
@@ -152,5 +152,19 @@ describe("browser engine", () => {
     await fresh();
     await assert.rejects(click("Go to another site"), code("left-allowed-site"));
     assert.equal(page.url(), "about:blank", "the foreign page is closed off");
+  });
+
+  it("says plainly when a captcha is in the way, instead of reporting a broken workflow", async () => {
+    await fresh();
+    await page.evaluate(() => {
+      document.body.insertAdjacentHTML("beforeend", "<p>Please verify you are a human to continue.</p>");
+      const frame = document.createElement("iframe");
+      frame.src = "/recaptcha/api2/anchor";
+      document.body.appendChild(frame);
+    });
+    await page.waitForTimeout(300);
+    await assert.rejects(click("Continue to checkout"), code("human-check"));
+    await fresh();
+    await assert.rejects(click("Continue to checkout"), code("locator-not-found"), "no captcha, so it is an ordinary missing control");
   });
 });

@@ -67,8 +67,14 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
       - uses: actions/download-artifact@v4
         with: { path: files, merge-multiple: true }
+      # A list of every library that ships in the app, and a checksum for every installer.
+      - run: |
+          npm sbom --sbom-format cyclonedx --omit dev --package-lock-only > files/dohoro-sbom.cdx.json
+          (cd files && sha256sum $(ls | grep -v "^SHA256SUMS.txt$") > SHA256SUMS.txt)
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |

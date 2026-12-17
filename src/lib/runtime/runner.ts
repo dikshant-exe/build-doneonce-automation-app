@@ -307,7 +307,7 @@ class RunExecutor {
         } catch (err) {
           const shape: StepErrorShape = err instanceof StepError ? err.toShape() : { code: "runtime-error", message: friendlyError(err) };
           await patchStep(row.id, { status: "failed", error: shape, evidence: shape.evidence ?? null, finishedAt: new Date() });
-          if (shape.code === "locator-not-found" && step.recovery === "pause-for-repair") {
+          if (notActed(shape.code) && step.recovery === "pause-for-repair") {
             this.flags.pause = true;
             this.flags.repair = true;
           }
@@ -328,7 +328,7 @@ class RunExecutor {
       const maxAttempts = 1 + (step.retries.classify === "external-write" ? 0 : step.retries.max);
       let attempts = row.attempts + 1;
       // A step that never reached the site, or only reads it, may start counting again.
-      if (step.sideEffect === "read" || (row.status === "failed" && row.error?.code === "locator-not-found")) {
+      if (step.sideEffect === "read" || (row.status === "failed" && notActed(row.error?.code))) {
         if (attempts > maxAttempts) attempts = 1;
       } else if (attempts > maxAttempts) {
         await patchStep(row.id, {
@@ -401,7 +401,7 @@ class RunExecutor {
             continue;
           }
 
-          const needsRepair = shape.code === "locator-not-found" && step.recovery === "pause-for-repair";
+          const needsRepair = notActed(shape.code) && step.recovery === "pause-for-repair";
           await patchStep(row.id, {
             status: "failed",
             error: shape,
@@ -438,7 +438,7 @@ class RunExecutor {
     since: Date,
   ) {
     if (step.kind !== "draft") {
-      const notStarted = shape.code === "locator-not-found";
+      const notStarted = notActed(shape.code);
       await patchStep(stepRowId, {
         status: notStarted ? "failed" : "uncertain",
         error: notStarted ? shape : { ...shape, code: "effect-uncertain", hint: "Check the site yourself. Dohoro will not try this again." },
@@ -457,7 +457,7 @@ class RunExecutor {
     let existing = to && subject ? await findMatchingDraft(to, subject, body, since).catch(() => null) : null;
     // A slow save may land after the page gave up waiting. Looking once, too early, would
     // wrongly say it is safe to retry. If the action ran at all, give it time to show up.
-    const actionRan = !["locator-not-found", "ambiguous-target"].includes(shape.code);
+    const actionRan = !["locator-not-found", "ambiguous-target", "human-check"].includes(shape.code);
     for (let i = 0; actionRan && !existing && to && subject && i < 16; i++) {
       await sleep(500);
       existing = await findMatchingDraft(to, subject, body, since).catch(() => null);
@@ -497,7 +497,7 @@ class RunExecutor {
       },
       finishedAt: new Date(),
     });
-    if (shape.code === "locator-not-found" && step.recovery === "pause-for-repair") {
+    if (notActed(shape.code) && step.recovery === "pause-for-repair") {
       this.flags.pause = true;
       this.flags.repair = true;
     }
@@ -597,7 +597,7 @@ class RunExecutor {
       await patchRun(this.runId, { status: "needs-attention", error: unsure.error, finishedAt: new Date() });
       return;
     }
-    if (this.flags.repair || (failed && failed.error?.code === "locator-not-found")) {
+    if (this.flags.repair || (failed && notActed(failed.error?.code))) {
       await patchRun(this.runId, {
         status: "paused",
         error: failed?.error ?? null,
@@ -687,6 +687,9 @@ async function readForm(page: Page): Promise<{ to: string; subject: string; body
 }
 
 /** Resume a paused/interrupted run from its last persisted checkpoint. */
+/** Errors that mean the step never did anything on the page, so it is safe to try again after a fix or a person's help. */
+const notActed = (code?: string) => code === "locator-not-found" || code === "human-check";
+
 export async function resumeRun(runId: string) {
   await patchRun(runId, { status: "queued", error: null });
   await startRun(runId);
