@@ -18,6 +18,7 @@ const HOME = `<!doctype html><title>Engine test</title><body>
 <button onclick="alert('Saved!')">Say hi</button>
 <button onclick="if (confirm('Really delete?')) fetch('/confirmed')">Delete it</button>
 <a href="/next" target="_blank">New tab link</a>
+<a href="FOREIGN/away">Go to another site</a>
 <button onclick="window.open('/next')">Open window</button>
 <button onclick="document.title='clicked'">Plain</button>
 <table id="t"><thead><tr><th>Name</th><th>Amount</th></tr></thead><tbody><tr><td>Asha</td><td>10</td></tr><tr><td>Bo</td><td>20</td></tr></tbody></table><ul id="l"><li>one</li><li>two</li></ul>
@@ -35,7 +36,7 @@ before(async () => {
       return res.end("ok");
     }
     res.setHeader("content-type", "text/html");
-    res.end(req.url === "/next" ? "<title>Next page</title><p>Next</p>" : req.url === "/frame" ? "<button>Same-site frame button</button>" : HOME.replace("FOREIGN", foreignOrigin));
+    res.end(req.url === "/next" ? "<title>Next page</title><p>Next</p>" : req.url === "/frame" ? "<button>Same-site frame button</button>" : HOME.replaceAll("FOREIGN", foreignOrigin));
   });
   foreign = createServer((_req, res) => {
     res.setHeader("content-type", "text/html");
@@ -145,5 +146,11 @@ describe("browser engine", () => {
     assert.deepEqual(l.output.items, ["one", "two"]);
     const plain = await extract("title");
     assert.equal("rows" in plain.output, false);
+  });
+
+  it("stops when a click takes the page to a site the workflow does not allow", async () => {
+    await fresh();
+    await assert.rejects(click("Go to another site"), code("left-allowed-site"));
+    assert.equal(page.url(), "about:blank", "the foreign page is closed off");
   });
 });

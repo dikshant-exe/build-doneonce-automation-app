@@ -194,7 +194,7 @@ All rows below are tested in a real browser against a small local test page (`te
 | Structured extraction (tables, lists) | VERIFIED | `extract` on a table returns rows keyed by heading (at most 200), on a list returns items; anything else returns text. Tested on a simple table only: merged cells and nested tables are not handled |
 | Captcha and "are you a human" pages | UNSUPPORTED | Not detected specially; the step fails as not found. A person must do it |
 | Download size and type limits | PARTIAL | See Z12 |
-| Leaving the allowed sites by clicking a link | UNVERIFIED | Only the `navigate` step and links chosen by row data are origin-checked; a plain click that goes to another site is not blocked (imported workflows ask for approval first) |
+| Leaving the allowed sites by clicking a link | VERIFIED | After every step the page's site is checked against the workflow's allowed sites; a move elsewhere stops the run and blanks the tab (`engine.test.ts`). Redirect-based sign-ins (single sign-on) need their site added to the allowed list |
 
 ## Summary
 

@@ -16,6 +16,7 @@
 | Late-loading pages, scrolling, alerts, confirm dialogs, new-tab links, script pop-ups | Works; tested in a real browser against a local test page | Confirm dialogs are cancelled and reported, never answered. Pop-ups are closed. One tab only |
 | Frames on the same site, tables and lists as data | Works; tested | Frames from other sites are never touched. Simple tables only (no merged cells), 200 rows at most |
 | Drag and drop, captchas | Not supported | Reported as "not found" or not offered; a person must do those steps |
+| Stops if a click leaves the allowed sites | Works; tested | Sign-in pages on another site must be added to the workflow's allowed sites |
 | Safety limits: emails per day, rows per file | Works; tested | One number for all providers. Edit in Settings |
 | Outside agents (MCP) can be limited to see, prepare or cancel; calls are logged | Works; tested | One shared token, so agents cannot be told apart |
 | Backup and restore (workflows, history, emails, uploaded files) | Works; tested | No passwords or sign-ins in a backup. Restore applies after a restart. Not tried across versions or on a real installed app |

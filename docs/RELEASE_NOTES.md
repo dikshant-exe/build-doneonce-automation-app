@@ -1,3 +1,7 @@
+## New in 0.7.7
+
+- **Stays on the sites you allowed:** if a click takes the page to a site the workflow does not allow, Dohoro stops and blanks the tab instead of carrying on there. For sign-in pages on another site, add that site to the workflow's allowed sites.
+
 ## New in 0.7.6
 
 - **Frames and tables:** steps can now use buttons and fields inside a frame from the same site (frames from other sites are never touched), and "read" steps return a table as rows or a list as items.

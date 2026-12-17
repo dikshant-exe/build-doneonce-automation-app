@@ -413,6 +413,7 @@ async function runStep(step: WorkflowStep, ctx: ExecContext): Promise<ExecResult
   const events = watch(ctx.page);
   events.alerts.length = events.questions.length = events.popups.length = 0;
   const result = await runStepInner(step, ctx);
+  await assertStillOnAllowedSite(ctx);
   // Give a pop-up or dialog started by the last action a moment to show up.
   if (step.kind === "click" || step.kind === "press" || step.kind === "select") await ctx.page.waitForTimeout(150);
   if (events.questions.length) {
@@ -431,6 +432,34 @@ async function runStep(step: WorkflowStep, ctx: ExecContext): Promise<ExecResult
   }
   if (events.alerts.length) result.evidence = { ...result.evidence, alerts: [...events.alerts] };
   return result;
+}
+
+/**
+ * A click can take the page to another site. If that site was never allowed, stop
+ * here and blank the tab, so nothing later reads or types into it.
+ */
+async function assertStillOnAllowedSite(ctx: ExecContext) {
+  let now: URL;
+  try {
+    now = new URL(ctx.page.url());
+  } catch {
+    return;
+  }
+  if (now.protocol !== "http:" && now.protocol !== "https:") return;
+  const allowed = ctx.spec.allowedOrigins.flatMap((o) => {
+    try {
+      return [new URL(o).origin];
+    } catch {
+      return [];
+    }
+  });
+  if (allowed.includes(now.origin)) return;
+  await ctx.page.goto("about:blank").catch(() => {});
+  throw new StepError({
+    code: "left-allowed-site",
+    message: `The page moved to ${now.origin}, which this workflow does not allow, so Dohoro stopped.`,
+    hint: "If this is expected (for example a sign-in page), add that site to the workflow's allowed sites.",
+  });
 }
 
 async function runStepInner(step: WorkflowStep, ctx: ExecContext): Promise<ExecResult> {
