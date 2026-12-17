@@ -13,9 +13,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <body className="min-h-screen antialiased md:flex">
+        <a href="#content" className="skip-link">Skip to content</a>
         <Nav />
         <Agree />
-        <div className="min-w-0 max-w-[1200px] flex-1 px-4 pb-16 md:px-8">{children}</div>
+        <div id="content" tabIndex={-1} className="min-w-0 max-w-[1200px] flex-1 px-4 pb-16 outline-none md:px-8">{children}</div>
       </body>
     </html>
   );

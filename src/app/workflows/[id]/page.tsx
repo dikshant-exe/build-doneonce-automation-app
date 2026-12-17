@@ -241,13 +241,8 @@ export default function StudioPage({ params }: { params: Promise<{ id: string }>
           {tab === "steps" && (
             <ol className="space-y-2">
               {spec.steps.map((s, i) => (
-                <li key={s.id}>
-                  <button
-                    onClick={() => setSelected(s.id)}
-                    className={`flex w-full items-center gap-3 rounded-md border px-4 py-3 text-left transition ${
-                      selected === s.id ? "border-[var(--accent)] bg-white" : "border-[var(--line)] bg-white/70 hover:bg-white"
-                    } ${s.excluded ? "opacity-55" : ""}`}
-                  >
+                <li key={s.id} className={`flex items-stretch gap-1 rounded-md border transition ${selected === s.id ? "border-[var(--accent)] bg-white" : "border-[var(--line)] bg-white/70 hover:bg-white"} ${s.excluded ? "opacity-55" : ""}`}>
+                  <button onClick={() => setSelected(s.id)} aria-current={selected === s.id ? "true" : undefined} className="flex min-w-0 flex-1 items-center gap-3 rounded-md px-4 py-3 text-left">
                     <span className="w-6 text-center text-[11px] font-semibold tabular-nums text-[var(--ink-soft)]">{i + 1}</span>
                     <span className={`rounded px-2 py-0.5 text-[10px] font-medium ${KIND_TONE[s.kind] ?? "bg-stone-100 text-stone-700"}`}>
                       {s.kind}
@@ -256,29 +251,15 @@ export default function StudioPage({ params }: { params: Promise<{ id: string }>
                     {s.ambiguity && !s.ambiguity.resolved && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-900">ambiguous</span>}
                     {s.excluded && <span className="rounded bg-stone-200 px-1.5 py-0.5 text-[10px] font-medium text-stone-600">excluded</span>}
                     <span className={`text-[10px] font-medium ${SIDE_EFFECT_TONE[s.sideEffect]}`}>{s.sideEffect}</span>
-                    <span className="flex gap-1">
-                      <span
-                        role="button"
-                        tabIndex={0}
-                        onClick={(e) => { e.stopPropagation(); move(i, -1); }}
-                        onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); move(i, -1); } }}
-                        className="rounded px-1.5 py-0.5 text-xs hover:bg-stone-100"
-                        title="Move up"
-                      >
-                        ↑
-                      </span>
-                      <span
-                        role="button"
-                        tabIndex={0}
-                        onClick={(e) => { e.stopPropagation(); move(i, 1); }}
-                        onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); move(i, 1); } }}
-                        className="rounded px-1.5 py-0.5 text-xs hover:bg-stone-100"
-                        title="Move down"
-                      >
-                        ↓
-                      </span>
-                    </span>
                   </button>
+                  <span className="flex items-center gap-1 pr-2">
+                    <button type="button" onClick={() => move(i, -1)} aria-label={`Move step ${i + 1} up`} className="rounded px-1.5 py-0.5 text-xs hover:bg-stone-100" title="Move up">
+                      ↑
+                    </button>
+                    <button type="button" onClick={() => move(i, 1)} aria-label={`Move step ${i + 1} down`} className="rounded px-1.5 py-0.5 text-xs hover:bg-stone-100" title="Move down">
+                      ↓
+                    </button>
+                  </span>
                 </li>
               ))}
             </ol>
@@ -411,6 +392,7 @@ export default function StudioPage({ params }: { params: Promise<{ id: string }>
                           <span className="text-[10px] text-[var(--ink-soft)]">weight {l.weight}</span>
                         </div>
                         <input
+                          aria-label={`Target value (${l.strategy})`}
                           className="mt-1 w-full bg-transparent text-xs font-mono outline-none"
                           value={l.value}
                           onChange={(e) => patchStep(step.id, (s) => { s.locators[i]!.value = e.target.value; })}
@@ -483,6 +465,7 @@ export default function StudioPage({ params }: { params: Promise<{ id: string }>
                   <p className="text-xs font-medium text-[var(--ink-soft)]">Expected observable result</p>
                   <div className="mt-1 flex gap-2">
                     <select
+                      aria-label="Kind of expected result"
                       className={`${inputCls} w-32`}
                       value={step.expected.kind}
                       onChange={(e) => patchStep(step.id, (s) => { s.expected.kind = e.target.value as "none"; })}

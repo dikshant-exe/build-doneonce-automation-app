@@ -1,0 +1,78 @@
+/** Accessibility: an automated WCAG 2.x A/AA scan of every main screen, and keyboard checks. */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { after, before, describe, it } from "node:test";
+import { chromium, type Browser, type Page } from "playwright";
+
+const BASE = "http://127.0.0.1:3100";
+const axeSource = readFileSync("node_modules/axe-core/axe.min.js", "utf8");
+const auth = { "content-type": "application/json", authorization: "Bearer test-token" };
+
+let browser: Browser;
+let page: Page;
+before(async () => {
+  browser = await chromium.launch({ args: process.getuid?.() === 0 ? ["--no-sandbox"] : [] });
+  page = await (await browser.newContext({ extraHTTPHeaders: { authorization: "Bearer test-token" } })).newPage();
+});
+after(async () => browser?.close());
+
+async function scan(path: string) {
+  await page.goto(BASE + path, { waitUntil: "networkidle" });
+  await page.evaluate(axeSource);
+  return page.evaluate(async () => {
+    // @ts-expect-error axe is injected above
+    const r = await window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] } });
+    return r.violations.map((v: { id: string; help: string; nodes: { target: unknown[] }[] }) => `${v.id}: ${v.help} (${v.nodes.slice(0, 2).map((n) => n.target.join(" ")).join(" | ")})`);
+  });
+}
+
+describe("accessibility", () => {
+  let workflowId = "";
+  let runId = "";
+  before(async () => {
+    const pkg = JSON.parse(readFileSync("examples/read-client.dohoro.json", "utf8"));
+    pkg.workflows[0].provenance.reviewedAt = new Date().toISOString();
+    const made = await (await fetch(`${BASE}/api/workflows`, { method: "POST", headers: auth, body: JSON.stringify(pkg) })).json();
+    workflowId = made.workflowIds[0];
+    await fetch(`${BASE}/api/workflows/${workflowId}/actions`, { method: "POST", headers: auth, body: JSON.stringify({ action: "confirm-review" }) });
+    const run = await (await fetch(`${BASE}/api/runs`, { method: "POST", headers: auth, body: JSON.stringify({ workflowId, mode: "single", input: {}, start: false }) })).json();
+    runId = run.runId ?? "";
+  });
+
+  for (const path of ["/", "/teach", "/library", "/runs", "/runs/new", "/inbox", "/email", "/settings", "/legal", "/mailbox", "/portal", "/portal/clients"]) {
+    it(`has no WCAG A/AA problems on ${path}`, async () => {
+      assert.deepEqual(await scan(path), []);
+    });
+  }
+
+  it("has no problems on a workflow and a run page", async () => {
+    assert.deepEqual(await scan(`/workflows/${workflowId}`), []);
+    if (runId) assert.deepEqual(await scan(`/runs/${runId}`), []);
+  });
+
+  it("offers a skip link first, and it moves focus to the content", async () => {
+    await page.goto(BASE + "/library");
+    await page.keyboard.press("Tab");
+    const first = page.getByRole("link", { name: "Skip to content" });
+    assert.equal(await first.evaluate((el) => el === document.activeElement), true);
+    assert.ok((await first.boundingBox())!.y >= 0, "visible when focused");
+    await page.keyboard.press("Enter");
+    assert.equal(await page.evaluate(() => document.activeElement?.id), "content");
+  });
+
+  it("can reach every sidebar link with the keyboard, each showing a focus outline", async () => {
+    await page.goto(BASE + "/library");
+    const names = new Set<string>();
+    for (let i = 0; i < 20; i++) {
+      await page.keyboard.press("Tab");
+      const info = await page.evaluate(() => {
+        const el = document.activeElement as HTMLElement;
+        if (el === document.body) return { name: "", outline: "skip", width: "" }; // focus left the page
+        return { name: (el.textContent ?? "").trim().slice(0, 40), outline: getComputedStyle(el).outlineStyle, width: getComputedStyle(el).outlineWidth };
+      });
+      if (info.name) names.add(info.name);
+      assert.notEqual(info.outline, "none", `no focus outline on "${info.name}"`);
+    }
+    for (const n of ["Home", "Teach a task", "Workflows", "History", "Email", "Settings"]) assert.ok(names.has(n), `${n} not reachable`);
+  });
+});

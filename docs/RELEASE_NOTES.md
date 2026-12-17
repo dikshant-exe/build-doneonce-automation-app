@@ -1,3 +1,7 @@
+## New in 0.7.4
+
+- **Accessibility:** a "Skip to content" link, labelled fields in the workflow editor, and step reorder arrows that are real buttons (they were nested inside another button). An automated accessibility scan now runs with every test.
+
 ## New in 0.7.3
 
 - **Safety limits (Settings):** at most 100 emails a day and 500 rows per file run by default. Sending stops at the limit and the rest stay approved.
