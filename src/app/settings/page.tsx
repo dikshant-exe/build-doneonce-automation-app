@@ -22,17 +22,21 @@ export default function SettingsPage() {
   const [stopList, setStopList] = useState("");
   const [word, setWord] = useState("");
   const [erased, setErased] = useState("");
+  const [agents, setAgents] = useState<{ id: string; name: string; scopes: { read: boolean; prepare: boolean; cancel: boolean }; createdAt: string }[]>([]);
+  const [newAgent, setNewAgent] = useState({ name: "", read: true, prepare: true, cancel: false });
+  const [newKey, setNewKey] = useState<{ name: string; token: string } | null>(null);
   const [lim, setLim] = useState({ emailsPerDay: 100, maxRows: 500 });
   const [mcp, setMcp] = useState({ read: true, prepare: true, cancel: true });
-  const [agentLog, setAgentLog] = useState<{ at: string; tool: string; outcome: string; target?: string }[]>([]);
+  const [agentLog, setAgentLog] = useState<{ at: string; tool: string; agent?: string; outcome: string; target?: string }[]>([]);
   const [signIns, setSignIns] = useState<string>("none");
   const [storage, setStorage] = useState<{ protected: boolean; reason: string } | null>(null);
 
-  const apply = (d: { limits?: { emailsPerDay: number; maxRows: number }; mcp?: { read: boolean; prepare: boolean; cancel: boolean }; signIns?: string; storage?: { protected: boolean; reason: string }; doNotEmail?: string[]; smtp: (typeof EMPTY_SMTP & { hasPassword: boolean }) | null; ai: (typeof EMPTY_AI & { hasKey: boolean }) | null }) => {
+  const apply = (d: { agents?: typeof agents; limits?: { emailsPerDay: number; maxRows: number }; mcp?: { read: boolean; prepare: boolean; cancel: boolean }; signIns?: string; storage?: { protected: boolean; reason: string }; doNotEmail?: string[]; smtp: (typeof EMPTY_SMTP & { hasPassword: boolean }) | null; ai: (typeof EMPTY_AI & { hasKey: boolean }) | null }) => {
     setStorage(d.storage ?? null);
     setSignIns(d.signIns ?? "none");
     if (d.mcp) setMcp(d.mcp);
     if (d.limits) setLim(d.limits);
+    if (d.agents) setAgents(d.agents);
     setStopList((d.doNotEmail ?? []).join("\n"));
     if (d.smtp) setSmtp(d.smtp);
     if (d.ai) setAi(d.ai);
@@ -242,6 +246,56 @@ export default function SettingsPage() {
               {label}
             </label>
           ))}
+          <h3 className="pt-2 text-sm font-medium">Agent keys</h3>
+          <p className="text-sm text-[var(--ink-soft)]">Give each outside tool its own key. A key works only for these agent tools, never for the rest of Dohoro, and you can remove it at any time. The permissions above apply to every agent as well.</p>
+          {newKey && (
+            <div role="status" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm">
+              <p className="font-medium">Key for {newKey.name}. Copy it now: it is shown only once.</p>
+              <code className="mt-1 block break-all text-xs">{newKey.token}</code>
+              <p className="mt-1 text-xs text-[var(--ink-soft)]">Send it as <code>Authorization: Bearer …</code> to <code>{typeof window === "undefined" ? "" : window.location.origin}/api/mcp</code>.</p>
+              <Btn variant="quiet" onClick={() => setNewKey(null)}>I have copied it</Btn>
+            </div>
+          )}
+          <ul className="space-y-1 text-sm">
+            {agents.length === 0 && <li className="text-[var(--ink-soft)]">No agent keys yet.</li>}
+            {agents.map((a) => (
+              <li key={a.id} className="flex items-center justify-between gap-2 rounded border border-[var(--line)] bg-white px-3 py-2">
+                <span>
+                  {a.name} <span className="text-xs text-[var(--ink-soft)]">· {[a.scopes.read && "see", a.scopes.prepare && "prepare", a.scopes.cancel && "cancel"].filter(Boolean).join(", ") || "nothing"}</span>
+                </span>
+                <button
+                  type="button"
+                  className="text-xs underline"
+                  aria-label={`Remove key for ${a.name}`}
+                  onClick={() => void run(async () => { await call("/api/settings", { action: "agent-revoke", id: a.id }); setAgents(agents.filter((x) => x.id !== a.id)); return "Key removed."; })}
+                >
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+          <form
+            className="flex flex-wrap items-center gap-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void run(async () => {
+                const r = await call<{ agent: (typeof agents)[number]; token: string }>("/api/settings", { action: "agent-create", name: newAgent.name, scopes: { read: newAgent.read, prepare: newAgent.prepare, cancel: newAgent.cancel } });
+                setAgents([...agents, r.agent]);
+                setNewKey({ name: r.agent.name, token: r.token });
+                setNewAgent({ ...newAgent, name: "" });
+                return "Key created.";
+              });
+            }}
+          >
+            <input className={`${inputCls} !w-56`} aria-label="Agent name" placeholder="Name, e.g. My assistant" value={newAgent.name} onChange={(e) => setNewAgent({ ...newAgent, name: e.target.value })} />
+            {(["read", "prepare", "cancel"] as const).map((k) => (
+              <label key={k} className="flex items-center gap-1 text-xs">
+                <input type="checkbox" checked={newAgent[k]} onChange={(e) => setNewAgent({ ...newAgent, [k]: e.target.checked })} />
+                {k === "read" ? "see" : k}
+              </label>
+            ))}
+            <Btn type="submit" disabled={!newAgent.name.trim()}>Create key</Btn>
+          </form>
           <h3 className="pt-2 text-sm font-medium">Recent activity</h3>
           {agentLog.length === 0 ? (
             <p className="text-sm text-[var(--ink-soft)]">No agent has called Dohoro yet.</p>
@@ -249,7 +303,7 @@ export default function SettingsPage() {
             <ul className="space-y-1 text-sm text-[var(--ink-soft)]">
               {agentLog.slice(0, 8).map((e, i) => (
                 <li key={i}>
-                  {new Date(e.at).toLocaleString()} · {e.tool}
+                  {new Date(e.at).toLocaleString()} · {e.agent ? `${e.agent} · ` : ""}{e.tool}
                   {e.target ? ` · ${e.target}` : ""} · {e.outcome === "ok" ? "done" : e.outcome === "denied" ? "refused (turned off)" : "failed"}
                 </li>
               ))}

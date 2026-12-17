@@ -162,7 +162,7 @@ At v0.7.0 `npm run test:all` ran type check, lint, unit tests, a production buil
 | MCP permission switches (see, prepare, cancel) | VERIFIED | `mcp.test.ts`: refused tools are hidden and fail with a clear message; non-boolean settings rejected |
 | MCP audit log (tool, time, outcome, argument names only) | VERIFIED | `mcp.test.ts`: refused and failed calls are logged; no CSV values appear. Shown in Settings |
 | MCP cannot send email or approve anything | VERIFIED | Tool list has no such tool (`mcp.test.ts` counts 6 tools) |
-| MCP per-agent identity | MISSING | One shared access token; the log cannot tell agents apart |
+| MCP per-agent keys, own permissions, named in the log, removable | VERIFIED | `mcp.test.ts` "agent keys" and `strict.test.ts`: each key shown once, only a fingerprint stored, works on the agent endpoint only (every other route refuses it, also in the desktop app), made-up and removed keys refused, log names the agent. Keys are not rate-limited per agent (one limit on the endpoint) |
 
 ## E3. Operations (continuation mission, section 9)
 

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { ZodError } from "zod";
+import { z, ZodError } from "zod";
+import { createAgent, revokeAgent } from "@/lib/agents";
 import { publicSettings, saveDoNotEmail, saveLimits, saveMcpScopes, saveSettings } from "@/lib/settings";
 import { mailSettings, transportFor } from "@/lib/email/smtp";
 import { jsonError, messageOf, readJson } from "@/lib/api";
@@ -27,6 +28,16 @@ export async function POST(req: Request) {
         subject: "Dohoro test email",
         text: "If you can read this, Dohoro can send email from your account.",
       });
+      return NextResponse.json({ ok: true });
+    }
+    if (body.action === "agent-create") {
+      const b = body as { name?: unknown; scopes?: unknown };
+      const sc = z.object({ read: z.boolean(), prepare: z.boolean(), cancel: z.boolean() }).parse(b.scopes ?? { read: true, prepare: true, cancel: false });
+      const made = createAgent(String(b.name ?? ""), sc);
+      return NextResponse.json({ ok: true, agent: made.agent, token: made.token });
+    }
+    if (body.action === "agent-revoke") {
+      if (!revokeAgent(String((body as { id?: unknown }).id ?? ""))) return jsonError("No such agent.", 404);
       return NextResponse.json({ ok: true });
     }
     if (body.action === "limits") saveLimits((body as { limits?: unknown }).limits);

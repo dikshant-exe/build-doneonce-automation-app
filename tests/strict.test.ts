@@ -26,6 +26,19 @@ describe("desktop access", () => {
     assert.equal(ask("/api/settings", { authorization: "Bearer t" }), 200);
     assert.equal(ask("/api/email", { authorization: "Bearer t", origin: "https://evil.example" }, "POST"), 403);
   });
+
+  it("lets an agent key through to the agent endpoint only, even in the desktop app", () => {
+    process.env.DONEONCE_STRICT = "1";
+    process.env.DONEONCE_TOKEN = "t";
+    const agent = { authorization: "Bearer dhk_abc" };
+    assert.equal(ask("/api/mcp", agent, "POST"), 200, "the route itself checks the key");
+    for (const path of ["/api/workflows", "/api/settings", "/api/backup", "/api/runs", "/api/erase"]) {
+      assert.equal(ask(path, agent), 401, `${path} (read)`);
+      assert.equal(ask(path, agent, "POST"), 401, `${path} (write)`);
+    }
+    assert.equal(ask("/api/mcp", agent), 401, "reading the activity log needs the main token");
+    assert.equal(ask("/api/mcp", { ...agent, origin: "https://evil.example" }, "POST"), 401, "a web page cannot use a key");
+  });
 });
 
 describe("first-run agreement", () => {

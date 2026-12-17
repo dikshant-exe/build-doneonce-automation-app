@@ -1,3 +1,7 @@
+## New in 0.8.0
+
+- **A key for each outside agent (Settings → Connected agents):** create a key per tool, choose what it may do, and remove it any time. A key is shown once and works only for the agent endpoint, never for the rest of Dohoro. The activity log names the agent.
+
 ## New in 0.7.9
 
 - **Captchas:** when a page asks you to prove you are a person, Dohoro says so and pauses instead of reporting a broken workflow. It never tries to solve them.

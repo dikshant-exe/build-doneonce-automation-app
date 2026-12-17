@@ -128,4 +128,64 @@ describe("MCP permissions and audit log", () => {
     assert.ok(!JSON.stringify(log).includes("PRIVATE-PERSON") && !JSON.stringify(log).includes("private@example.com"));
     assert.ok(log.some((e) => e.outcome === "denied"), "refused calls are recorded");
   });
+
+});
+
+describe("agent keys", () => {
+  const asAgent = async (token: string, path: string, body?: unknown) => {
+    const res = await fetch(BASE + path, { method: body === undefined ? "GET" : "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: body === undefined ? undefined : JSON.stringify(body) });
+    return { status: res.status, json: (await res.json().catch(() => ({}))) as any };
+  };
+  const call = (token: string, name: string, args: Record<string, unknown> = {}) =>
+    asAgent(token, "/api/mcp", { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } });
+  let reader = { id: "", token: "" };
+  let preparer = { id: "", token: "" };
+
+  it("creates keys, shows each once, and stores only a fingerprint", async () => {
+    const a = await api("/api/settings", { action: "agent-create", name: "Reader bot", scopes: { read: true, prepare: false, cancel: false } });
+    assert.equal(a.status, 200, JSON.stringify(a.json));
+    assert.match(a.json.token, /^dhk_/);
+    reader = { id: a.json.agent.id, token: a.json.token };
+    const b = await api("/api/settings", { action: "agent-create", name: "Preparer bot", scopes: { read: true, prepare: true, cancel: false } });
+    preparer = { id: b.json.agent.id, token: b.json.token };
+    const settings = JSON.stringify((await api("/api/settings")).json);
+    assert.ok(!settings.includes(reader.token) && !settings.includes("hash"), "neither the key nor its fingerprint is sent to the screen");
+    assert.deepEqual((await api("/api/settings")).json.agents.map((x: any) => x.name).sort(), ["Preparer bot", "Reader bot"]);
+    assert.equal((await api("/api/settings", { action: "agent-create", name: "  " })).status, 400);
+  });
+
+  it("an agent key works for its tools only, with its own permissions", async () => {
+    const list = await asAgent(reader.token, "/api/mcp", { jsonrpc: "2.0", id: 1, method: "tools/list" });
+    assert.deepEqual(list.json.result.tools.map((t: any) => t.name).sort(), ["describe_workflow", "get_run_outputs", "get_run_status", "list_workflows"]);
+    assert.equal((await call(reader.token, "list_workflows")).json.result.isError, undefined);
+    const refused = (await call(reader.token, "prepare_run", { workflowId: "x" })).json.result;
+    assert.equal(refused.isError, true);
+    assert.match(refused.content[0].text, /turned off for this agent/);
+    const prep = (await call(preparer.token, "prepare_run", { workflowId: "nope" })).json.result;
+    assert.match(prep.content[0].text, /Workflow not found/, "it is allowed to try, and the real error comes back");
+    assert.equal((await call(preparer.token, "cancel_run", { runId: "x" })).json.result.isError, true);
+  });
+
+  it("an agent key cannot be used anywhere else in Dohoro", async () => {
+    for (const [path, body] of [["/api/workflows", {}], ["/api/settings", { action: "agent-create", name: "x" }], ["/api/backup", {}], ["/api/runs", {}], ["/api/erase", { confirm: "ERASE" }]] as const) {
+      const r = await asAgent(reader.token, path, body);
+      assert.ok([401, 403].includes(r.status), `${path} answered ${r.status}`);
+    }
+    assert.equal((await asAgent(reader.token, "/api/mcp")).status, 403, "and it cannot read the activity log");
+  });
+
+  it("refuses a made-up key and one that has been removed", async () => {
+    assert.equal((await call("dhk_not-a-real-key", "list_workflows")).status, 401);
+    assert.equal((await api("/api/settings", { action: "agent-revoke", id: preparer.id })).status, 200);
+    assert.equal((await call(preparer.token, "list_workflows")).status, 401);
+    assert.equal((await api("/api/settings", { action: "agent-revoke", id: preparer.id })).status, 404);
+  });
+
+  it("the activity log names the agent", async () => {
+    const log = (await api("/api/mcp")).json.recent as { agent?: string; tool: string; outcome: string }[];
+    assert.ok(log.some((e) => e.agent === "Reader bot" && e.tool === "list_workflows" && e.outcome === "ok"));
+    assert.ok(log.some((e) => e.agent === "Reader bot" && e.outcome === "denied"));
+    assert.ok(log.some((e) => e.agent === "owner"));
+    await api("/api/settings", { action: "agent-revoke", id: reader.id });
+  });
 });

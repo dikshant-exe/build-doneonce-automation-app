@@ -7,6 +7,7 @@ import { applyMapping, duplicateKeyFor, type MappingEntry } from "@/lib/prefligh
 import { ATTACHMENT_INDEX } from "@/lib/portal/data";
 import { validateRunInput } from "@/lib/validate";
 import { allowed, audit, recentAudit } from "@/lib/mcp-audit";
+import { agentForToken, AGENT_PREFIX } from "@/lib/agents";
 
 export const dynamic = "force-dynamic";
 
@@ -180,11 +181,17 @@ async function callTool(name: string, args: Record<string, unknown>): Promise<un
 }
 
 /** Recent calls by outside agents. Needs the same access as the rest of the app. */
-export async function GET() {
+export async function GET(req: Request) {
+  if (req.headers.get("authorization")?.startsWith(`Bearer ${AGENT_PREFIX}`)) return jsonError("Agents cannot read the activity log.", 403);
   return NextResponse.json({ recent: recentAudit() });
 }
 
 export async function POST(req: Request) {
+  // An agent key identifies one agent. Anything else here already passed the app's own gate.
+  const bearer = req.headers.get("authorization")?.startsWith("Bearer ") ? req.headers.get("authorization")!.slice(7) : "";
+  const agent = bearer.startsWith(AGENT_PREFIX) ? agentForToken(bearer) : null;
+  if (bearer.startsWith(AGENT_PREFIX) && !agent) return jsonError("That agent key is not valid. It may have been removed.", 401);
+  const who = agent?.name ?? "owner";
   let rpc: JsonRpc;
   try {
     rpc = await readJson(req);
@@ -197,26 +204,26 @@ export async function POST(req: Request) {
 
   try {
     if (rpc.method === "initialize") {
-      return respond({ protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "doneonce", version: "0.7.9" } });
+      return respond({ protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "doneonce", version: "0.8.0" } });
     }
     if (rpc.method === "notifications/initialized") return respond({});
-    if (rpc.method === "tools/list") return respond({ tools: TOOLS.filter((t) => allowed(t.name)) });
+    if (rpc.method === "tools/list") return respond({ tools: TOOLS.filter((t) => allowed(t.name, agent)) });
     if (rpc.method === "tools/call") {
       const params = rpc.params ?? {};
       const name = String(params.name ?? "");
       const args = (params.arguments ?? {}) as Record<string, unknown>;
       const argNames = Object.keys(args).slice(0, 10);
       const target = typeof args.workflowId === "string" ? args.workflowId.slice(0, 40) : typeof args.runId === "string" ? args.runId.slice(0, 40) : undefined;
-      if (!allowed(name)) {
-        audit({ tool: name.slice(0, 40), outcome: "denied", args: argNames, target });
-        return respond({ content: [{ type: "text", text: `Error: "${name.slice(0, 40)}" is turned off in Dohoro's Settings (Connected agents).` }], isError: true });
+      if (!allowed(name, agent)) {
+        audit({ tool: name.slice(0, 40), agent: who, outcome: "denied", args: argNames, target });
+        return respond({ content: [{ type: "text", text: `Error: "${name.slice(0, 40)}" is turned off for this agent in Dohoro's Settings (Connected agents).` }], isError: true });
       }
       try {
         const result = await callTool(name, args);
-        audit({ tool: name, outcome: "ok", args: argNames, target });
+        audit({ tool: name, agent: who, outcome: "ok", args: argNames, target });
         return respond({ content: [{ type: "text", text: JSON.stringify(result, null, 2) }], structuredContent: result as Record<string, unknown> });
       } catch (err) {
-        audit({ tool: name, outcome: "error", args: argNames, target });
+        audit({ tool: name, agent: who, outcome: "error", args: argNames, target });
         return respond({ content: [{ type: "text", text: `Error: ${messageOf(err)}` }], isError: true });
       }
     }

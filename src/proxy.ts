@@ -13,6 +13,7 @@ const LIMITS: { path: RegExp; max: number }[] = [
   { path: /^\/api\/recordings\/pair$/, max: 20 }, // guessing a pairing code
   { path: /^\/api\/(send|deliver|erase|ai)$/, max: 30 },
   { path: /^\/api\/email$/, max: 120 },
+  { path: /^\/api\/mcp$/, max: 600 },
 ];
 const hits = new Map<string, number[]>();
 
@@ -51,6 +52,10 @@ export function proxy(req: NextRequest) {
     return NextResponse.json({ error: "Too many requests. Wait a minute and try again." }, { status: 429, headers: { "Retry-After": "60" } });
   }
   if (origin?.startsWith("chrome-extension://") && EXTENSION_PATHS.some((p) => p.test(pathname))) {
+    return NextResponse.next();
+  }
+  // An agent key may call the MCP endpoint and nothing else. The route itself checks the key.
+  if (pathname === "/api/mcp" && req.method === "POST" && !origin && req.headers.get("authorization")?.startsWith("Bearer dhk_")) {
     return NextResponse.next();
   }
   if (process.env.DONEONCE_STRICT && !authorised && !OPEN_PATHS.test(pathname)) {

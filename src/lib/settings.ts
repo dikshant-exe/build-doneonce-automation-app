@@ -1,3 +1,4 @@
+import { listAgents } from "@/lib/agents";
 import { profileState } from "@/lib/profile-vault";
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -35,6 +36,11 @@ const Settings = z.object({
   mcp: z.object({ read: z.boolean(), prepare: z.boolean(), cancel: z.boolean() }).partial().optional(),
   /** Safety limits. Missing = the defaults in LIMIT_DEFAULTS. */
   limits: z.object({ emailsPerDay: z.number().int().min(1).max(2000), maxRows: z.number().int().min(1).max(5000) }).partial().optional(),
+  /** Keys for outside agents: a fingerprint of each key, never the key. */
+  agents: z.array(z.object({
+    id: z.string(), name: z.string(), hash: z.string(), createdAt: z.string(),
+    scopes: z.object({ read: z.boolean(), prepare: z.boolean(), cancel: z.boolean() }),
+  })).optional(),
   schedules: z.record(z.string(), z.record(z.string(), z.unknown())).optional(),
 });
 
@@ -76,6 +82,7 @@ export function publicSettings() {
     signIns: profileState(dataDir("browser-profile")),
     doNotEmail,
     limits: limits(),
+    agents: listAgents(),
     mcp: { read: true, prepare: true, cancel: true, ...(readSettings().mcp ?? {}) },
     smtp: smtp ? { ...smtp, password: "", hasPassword: Boolean(smtp.password) } : null,
     ai: ai ? { ...ai, apiKey: "", hasKey: Boolean(ai.apiKey) } : null,

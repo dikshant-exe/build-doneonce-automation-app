@@ -14,14 +14,17 @@ export const TOOL_SCOPE: Record<string, Scope> = {
 };
 
 export const scopes = (): Record<Scope, boolean> => ({ read: true, prepare: true, cancel: true, ...(readSettings().mcp ?? {}) });
-export const allowed = (tool: string) => {
+/** A tool is allowed when the global switch and, for an agent, its own permission are both on. */
+export const allowed = (tool: string, agent?: { scopes: Record<Scope, boolean> } | null) => {
   const need = TOOL_SCOPE[tool];
-  return need ? scopes()[need] : false;
+  return need ? scopes()[need] && (agent ? agent.scopes[need] : true) : false;
 };
 
 export interface AuditEntry {
   at: string;
   tool: string;
+  /** Which agent made the call; "owner" means the app itself or the main access token. */
+  agent?: string;
   outcome: "ok" | "denied" | "error";
   /** Names of the arguments only. Values (CSV rows, emails) are never written here. */
   args: string[];
