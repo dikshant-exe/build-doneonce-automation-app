@@ -1,3 +1,7 @@
+## New in 0.7.5
+
+- **Back up and restore (Settings):** download one file with your workflows, history, emails and uploaded files, and restore it later. A restore is checked first, takes effect when Dohoro next starts, and your earlier data is kept as a copy. Passwords, keys and website sign-ins are not in a backup.
+
 ## New in 0.7.4
 
 - **Accessibility:** a "Skip to content" link, labelled fields in the workflow editor, and step reorder arrows that are real buttons (they were nested inside another button). An automated accessibility scan now runs with every test.

@@ -151,6 +151,52 @@ export default function SettingsPage() {
       </Panel>
 
       <Panel>
+        <PanelHead title="Back up and restore" note="A backup holds your workflows, history, emails and uploaded files. It does not hold passwords, keys or website sign-ins; add those again on a new computer." />
+        <div className="space-y-3 p-5">
+          <Btn
+            onClick={() =>
+              void run(async () => {
+                const res = await fetch("/api/backup");
+                if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "The backup failed.");
+                const url = URL.createObjectURL(await res.blob());
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = `dohoro-backup-${new Date().toISOString().slice(0, 10)}.dohoro-backup`;
+                a.click();
+                URL.revokeObjectURL(url);
+                return "Backup downloaded. Keep it somewhere safe.";
+              })
+            }
+          >
+            Download a backup
+          </Btn>
+          <div>
+            <label className="text-sm">
+              Restore from a backup file
+              <input
+                className={inputCls}
+                type="file"
+                accept=".dohoro-backup"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (!file) return;
+                  if (!window.confirm("Replace everything in Dohoro with this backup when it next starts? Your current data is kept as a copy in the data folder."))
+                    return;
+                  void run(async () => {
+                    const res = await fetch("/api/backup", { method: "POST", body: file });
+                    const d = (await res.json().catch(() => ({}))) as { error?: string; workflows?: number; files?: number };
+                    if (!res.ok) throw new Error(d.error ?? "That backup could not be used.");
+                    return `Backup checked: ${d.workflows} workflow(s) and ${d.files} file(s). Quit and reopen Dohoro to finish restoring.`;
+                  });
+                }}
+              />
+            </label>
+          </div>
+        </div>
+      </Panel>
+
+      <Panel>
         <PanelHead title="Safety limits" note="Mail providers block accounts that send too much, and a mistake in a big file is expensive. Dohoro stops at these numbers." />
         <form
           className="grid gap-3 p-5 sm:grid-cols-2"

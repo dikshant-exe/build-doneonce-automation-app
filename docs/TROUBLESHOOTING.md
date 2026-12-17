@@ -24,5 +24,8 @@ Your computer has no secure password store available (some Linux setups), or you
 **Something went wrong and I need to report it.**
 Open the data folder and look at `logs/app.log`. It holds short error lines with passwords and keys removed. Do not post private data in a public issue.
 
+**I restored a backup and nothing changed.**
+Restoring finishes the next time Dohoro starts. Quit it completely and open it again. Your earlier data is kept in a `before-restore-…` folder in the data folder.
+
 **Start over.**
 Settings → Erase my data.

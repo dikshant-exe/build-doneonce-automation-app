@@ -1,0 +1,90 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { gzipSync } from "node:zlib";
+import { createClient } from "@libsql/client";
+
+const dir = mkdtempSync(join(tmpdir(), "backup-"));
+process.env.DONEONCE_DATA = dir;
+process.env.DONEONCE_DB = join(dir, "doneonce.db");
+
+const spec = (name: string) => ({
+  schemaVersion: 1, id: name, version: 1, name, description: "", allowedOrigins: ["http://127.0.0.1:3100"], inputs: [],
+  steps: [{ id: "a", kind: "navigate", label: "Open", sideEffect: "read" }],
+});
+
+const names = async (file: string) => {
+  const c = createClient({ url: `file:${file}` });
+  try {
+    return (await c.execute("SELECT name FROM workflows ORDER BY name")).rows.map((r) => String(r[0]));
+  } finally {
+    c.close();
+  }
+};
+
+describe("backup and restore", () => {
+  it("backs up work and files, and restores them at the next start, keeping a copy of what was there", async () => {
+    const { db } = await import("../src/db");
+    const { migrate } = await import("drizzle-orm/libsql/migrator");
+    await migrate(db, { migrationsFolder: "drizzle" });
+    const { createWorkflowFromSpec } = await import("../src/lib/store");
+    const { validateSpec } = await import("../src/lib/workflow/schema");
+    const { saveUserFile } = await import("../src/lib/files");
+    const { createBackup, stageRestore } = await import("../src/lib/backup");
+    const { applyPendingRestore, restorePending } = await import("../src/lib/restore");
+    const make = async (n: string) => {
+      const c = validateSpec(spec(n));
+      if (!c.ok) throw new Error(c.errors.join("; "));
+      await createWorkflowFromSpec(c.spec, { note: "t" });
+    };
+
+    await make("Keep me");
+    saveUserFile("INV-1.txt", Buffer.from("invoice one"));
+    const backup = await createBackup();
+    assert.ok(!backup.includes("app-pass"), "no settings in a backup");
+
+    // Work done after the backup, which the restore will undo.
+    await make("Added later");
+    saveUserFile("INV-2.txt", Buffer.from("two"));
+    assert.deepEqual(await names(join(dir, "doneonce.db")), ["Added later", "Keep me"]);
+
+    const staged = await stageRestore(backup);
+    assert.deepEqual(staged, { workflows: 1, files: 1 });
+    assert.equal(restorePending(), true);
+    assert.deepEqual(await names(join(dir, "doneonce.db")), ["Added later", "Keep me"], "nothing changes until restart");
+
+    assert.equal(applyPendingRestore(), true);
+    assert.deepEqual(await names(join(dir, "doneonce.db")), ["Keep me"]);
+    assert.equal(readFileSync(join(dir, "files", "INV-1.txt"), "utf8"), "invoice one");
+    assert.equal(existsSync(join(dir, "files", "INV-2.txt")), false);
+    assert.equal(restorePending(), false);
+
+    const kept = readdirSync(dir).find((n) => n.startsWith("before-restore-"))!;
+    assert.ok(kept, "the old data is kept");
+    assert.deepEqual(await names(join(dir, kept, "doneonce.db")), ["Added later", "Keep me"]);
+    assert.equal(readFileSync(join(dir, kept, "files", "INV-2.txt"), "utf8"), "two");
+  });
+
+  it("refuses files that are not backups, damaged, or trying to write elsewhere", async () => {
+    const { stageRestore } = await import("../src/lib/backup");
+    const { restorePending } = await import("../src/lib/restore");
+    await assert.rejects(stageRestore(Buffer.from("hello world, not a backup")), /not a Dohoro backup/);
+    await assert.rejects(stageRestore(Buffer.concat([Buffer.from("DHBK1"), Buffer.from("garbage")])), /damaged/);
+
+    const entry = (name: string, data: Buffer) => {
+      const n = Buffer.from(name);
+      const h = Buffer.alloc(8);
+      h.writeUInt32BE(n.length, 0);
+      h.writeUInt32BE(data.length, 4);
+      return Buffer.concat([h, n, data]);
+    };
+    const pack = (...e: Buffer[]) => Buffer.concat([Buffer.from("DHBK1"), gzipSync(Buffer.concat(e))]);
+    await assert.rejects(stageRestore(pack(entry("db", Buffer.from("x")), entry("files/../../escape.txt", Buffer.from("x")))), /unexpected/);
+    await assert.rejects(stageRestore(pack(entry("files/a.txt", Buffer.from("x")))), /no database/);
+    await assert.rejects(stageRestore(pack(entry("db", Buffer.from("this is not sqlite")))), /damaged or is not from Dohoro/);
+    assert.equal(restorePending(), false, "a refused file leaves nothing behind");
+    writeFileSync(join(dir, "marker"), "");
+  });
+});

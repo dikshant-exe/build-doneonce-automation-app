@@ -1,0 +1,37 @@
+import { NextResponse } from "next/server";
+import { createBackup, stageRestore } from "@/lib/backup";
+import { restorePending } from "@/lib/restore";
+import { jsonError, messageOf } from "@/lib/api";
+
+export const dynamic = "force-dynamic";
+const MAX = 500 * 1024 * 1024;
+
+/** Download a backup of workflows, history, emails and uploaded files. No passwords or sign-ins. */
+export async function GET() {
+  try {
+    const file = await createBackup();
+    return new NextResponse(new Uint8Array(file), {
+      headers: {
+        "content-type": "application/octet-stream",
+        "content-disposition": `attachment; filename="dohoro-backup-${new Date().toISOString().slice(0, 10)}.dohoro-backup"`,
+        "cache-control": "no-store",
+      },
+    });
+  } catch (err) {
+    return jsonError(messageOf(err), 500);
+  }
+}
+
+/** Check an uploaded backup and set it aside. It takes effect after Dohoro restarts. */
+export async function POST(req: Request) {
+  const length = Number(req.headers.get("content-length") ?? 0);
+  if (length > MAX) return jsonError("That file is too large to be a Dohoro backup.", 413);
+  try {
+    const body = Buffer.from(await req.arrayBuffer());
+    if (body.length > MAX) return jsonError("That file is too large to be a Dohoro backup.", 413);
+    const found = await stageRestore(body);
+    return NextResponse.json({ ok: true, ...found, restartNeeded: true, pending: restorePending() });
+  } catch (err) {
+    return jsonError(messageOf(err), 422);
+  }
+}

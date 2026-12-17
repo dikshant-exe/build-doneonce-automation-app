@@ -52,6 +52,17 @@ describe("errors and housekeeping", () => {
     }
   });
 
+  it("downloads a backup and refuses a file that is not one", async () => {
+    const res = await fetch(`${BASE}/api/backup`, { headers });
+    assert.equal(res.status, 200);
+    const file = Buffer.from(await res.arrayBuffer());
+    assert.equal(file.subarray(0, 5).toString(), "DHBK1");
+    assert.ok(!file.includes("app-pass"));
+    const bad = await fetch(`${BASE}/api/backup`, { method: "POST", headers: { authorization: headers.authorization }, body: "not a backup" });
+    assert.equal(bad.status, 422);
+    assert.match(((await bad.json()) as { error: string }).error, /not a Dohoro backup/);
+  });
+
   it("recovers from a damaged settings file", async () => {
     writeFileSync(join(process.env.DONEONCE_DATA!, "settings.json"), "{ not json");
     const r = await json("GET", "/api/settings");

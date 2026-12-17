@@ -17,6 +17,7 @@
 | Frames, drag and drop, captchas, tables | Not supported | Reported as "not found" or not offered; a person must do those steps |
 | Safety limits: emails per day, rows per file | Works; tested | One number for all providers. Edit in Settings |
 | Outside agents (MCP) can be limited to see, prepare or cancel; calls are logged | Works; tested | One shared token, so agents cannot be told apart |
+| Backup and restore (workflows, history, emails, uploaded files) | Works; tested | No passwords or sign-ins in a backup. Restore applies after a restart. Not tried across versions or on a real installed app |
 | Matching the portal's sample invoices to drafts | Sample portal only | |
 | Frames, new tabs, drag and drop, captchas | Not supported | |
 | Download, transform, template steps | Partial | In the format; the recorder does not create them |

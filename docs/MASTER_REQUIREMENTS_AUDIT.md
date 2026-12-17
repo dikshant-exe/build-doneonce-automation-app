@@ -164,6 +164,18 @@ At v0.7.0 `npm run test:all` ran type check, lint, unit tests, a production buil
 | MCP cannot send email or approve anything | VERIFIED | Tool list has no such tool (`mcp.test.ts` counts 6 tools) |
 | MCP per-agent identity | MISSING | One shared access token; the log cannot tell agents apart |
 
+## E3. Operations (continuation mission, section 9)
+
+| Capability | Status | Evidence / limit |
+| --- | --- | --- |
+| Backup of workflows, history, emails and uploaded files | VERIFIED | `backup.test.ts` and `errors.test.ts`: a backup contains no settings or passwords; downloads while running |
+| Restore | VERIFIED | `backup.test.ts`: checked first, applied at the next start, old data kept in a `before-restore-…` folder; non-backups, damaged files, path tricks and non-database files are refused and leave nothing behind. Never tried on a real desktop install or across versions |
+| Restored data from an older version is upgraded | UNVERIFIED | The normal migration runs after a restore, but no test restores an old-version backup |
+| Backups include passwords and website sign-ins | NOT INCLUDED (by design) | They are tied to this computer's secure store |
+| Versioned database migrations | VERIFIED | Migrations 0000 to 0002 run on every test start; no destructive migration exists |
+| Scheduling while the app is closed | MISSING | Repeat only runs while Dohoro is open (stated in the app) |
+| Failure notifications | MISSING | Failures show in the app only |
+
 ## F. Browser engine (continuation mission, section 2)
 
 All rows below are tested in a real browser against a small local test page (`tests/engine.test.ts`, `tests/downloads.test.ts`). None has been tried on a public website.

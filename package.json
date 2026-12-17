@@ -7,7 +7,7 @@
     "start": "next start -H 127.0.0.1",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test tests/unit.test.ts tests/strict.test.ts",
+    "test": "tsx --test tests/unit.test.ts tests/strict.test.ts tests/backup.test.ts",
     "test:e2e": "tsx --test --test-concurrency=1 tests/e2e.test.ts",
     "test:extension": "tsx --test tests/extension.test.ts",
     "db:generate": "drizzle-kit generate",
@@ -48,7 +48,7 @@
     "tsx": "^4.23.15",
     "typescript": "5.9.3"
   },
-  "version": "0.7.4",
+  "version": "0.7.5",
   "description": "Show a browser task once, then repeat it for a whole list. Runs on your computer.",
   "author": "dikshant-exe",
   "main": "electron/main.cjs",
