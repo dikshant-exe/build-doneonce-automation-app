@@ -110,4 +110,24 @@ describe("screens", () => {
     await expect(page.getByRole("main")).toBeVisible();
     assert.ok(!/\b\d{1,3}\s?%/.test(await page.getByRole("main").innerText()), "no percentage on screen");
   });
+
+  it("the editor can allow and stop allowing a site, and refuses a bad address", async () => {
+    await page.goto(`${BASE}/workflows/${workflowId}`);
+    await page.getByRole("button", { name: /Policy|Origins|Safety/i }).first().click();
+    await page.getByLabel("Allow another site").fill("javascript:alert(1)");
+    await page.getByRole("button", { name: "Allow site" }).click();
+    await expect(page.getByText("Enter a website address that starts with http")).toBeVisible();
+    await page.getByLabel("Allow another site").fill("https://accounts.example.com/login?x=1");
+    await page.getByRole("button", { name: "Allow site" }).click();
+    await expect(page.getByText("https://accounts.example.com", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Stop allowing https://accounts.example.com" }).click();
+    await expect(page.getByText("https://accounts.example.com", { exact: true })).toHaveCount(0);
+  });
+
+  it("the server refuses a saved workflow whose allowed site is not a web address", async () => {
+    const { spec } = await (await fetch(`${BASE}/api/workflows/${workflowId}`, { headers: auth })).json();
+    spec.allowedOrigins = ["file:///etc"];
+    const res = await fetch(`${BASE}/api/workflows/${workflowId}`, { method: "PATCH", headers: auth, body: JSON.stringify({ spec }) });
+    assert.equal(res.status, 422);
+  });
 });

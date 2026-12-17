@@ -315,9 +315,41 @@ export default function StudioPage({ params }: { params: Promise<{ id: string }>
                   {spec.allowedOrigins.map((o) => (
                     <li key={o} className="flex items-center justify-between rounded border border-[var(--line)] bg-white px-3 py-2">
                       <code className="text-xs">{o}</code>
-                      <span className="text-xs font-semibold text-emerald-700">allowed</span>
+                      <span className="flex items-center gap-3">
+                        <span className="text-xs font-semibold text-emerald-700">allowed</span>
+                        <button
+                          type="button"
+                          disabled={spec.allowedOrigins.length <= 1}
+                          aria-label={`Stop allowing ${o}`}
+                          className="text-xs text-[var(--ink-soft)] underline disabled:opacity-40"
+                          onClick={() => update((s) => { s.allowedOrigins = s.allowedOrigins.filter((x) => x !== o); })}
+                        >
+                          Remove
+                        </button>
+                      </span>
                     </li>
                   ))}
+                  <li>
+                    <form
+                      className="flex flex-wrap items-center gap-2"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const input = (e.currentTarget.elements.namedItem("site") as HTMLInputElement).value.trim();
+                        try {
+                          const u = new URL(input);
+                          if (u.protocol !== "http:" && u.protocol !== "https:") throw new Error("scheme");
+                          if (!spec.allowedOrigins.includes(u.origin)) update((s) => { s.allowedOrigins = [...s.allowedOrigins, u.origin]; });
+                          (e.currentTarget.elements.namedItem("site") as HTMLInputElement).value = "";
+                          setError("");
+                        } catch {
+                          setError("Enter a website address that starts with http:// or https://");
+                        }
+                      }}
+                    >
+                      <input name="site" aria-label="Allow another site" placeholder="https://accounts.example.com" className={`${inputCls} !w-72 flex-1`} />
+                      <Btn type="submit" variant="ghost">Allow site</Btn>
+                    </form>
+                  </li>
                   {spec.capabilities.map((c) => (
                     <li key={c} className="text-xs text-[var(--ink-soft)]">capability: {c}</li>
                   ))}

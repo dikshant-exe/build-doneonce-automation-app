@@ -41,6 +41,15 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   }
   const parsed = validateSpec(body.spec);
   if (!parsed.ok) return jsonError(`Workflow is invalid: ${parsed.errors.slice(0, 6).join("; ")}`, 422);
+  const badSite = parsed.spec.allowedOrigins.find((o) => {
+    try {
+      const u = new URL(o);
+      return u.protocol !== "http:" && u.protocol !== "https:";
+    } catch {
+      return true;
+    }
+  });
+  if (badSite) return jsonError(`"${badSite.slice(0, 80)}" is not a website address that starts with http:// or https://.`, 422);
   const secrets = findSecrets(parsed.spec);
   if (secrets.length) {
     return jsonError(`Refusing to save: secret-looking fields present (${secrets.slice(0, 5).join(", ")}).`, 422);

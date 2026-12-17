@@ -1,3 +1,7 @@
+## New in 0.7.8
+
+- **Allowed sites can be edited** (workflow page, Policy tab): add a site such as a sign-in page, or stop allowing one. Only web addresses are accepted, and the server checks them too.
+
 ## New in 0.7.7
 
 - **Stays on the sites you allowed:** if a click takes the page to a site the workflow does not allow, Dohoro stops and blanks the tab instead of carrying on there. For sign-in pages on another site, add that site to the workflow's allowed sites.
