@@ -1,7 +1,7 @@
 import { createWriteStream, rmSync } from "node:fs";
 import { basename } from "node:path";
 import { blockedDownload, maxDownloadBytes } from "@/lib/runtime/downloads";
-import type { Locator, Page } from "playwright";
+import type { Frame, Locator, Page } from "playwright";
 import type { WorkflowSpec, WorkflowStep, Locator as SpecLocator } from "@/lib/workflow/schema";
 import { userFile } from "@/lib/files";
 import { resolveBindings, substituteSafe, type Transform } from "@/lib/runtime/template";
@@ -75,11 +75,11 @@ export function assertOrigin(url: string, allowed: string[]): string {
   return parsed.toString();
 }
 
-export function buildLocator(page: Page, l: SpecLocator): Locator {
+export function buildLocator(page: Page | Frame, l: SpecLocator): Locator {
   switch (l.strategy) {
     case "role": {
       const [role, name] = l.value.includes("=") ? [l.value.slice(0, l.value.indexOf("=")), l.value.slice(l.value.indexOf("=") + 1)] : [l.value, undefined];
-      return page.getByRole(role as Parameters<Page["getByRole"]>[0], name ? { name, exact: false } : undefined);
+      return page.getByRole(role as Parameters<Frame["getByRole"]>[0], name ? { name, exact: false } : undefined);
     }
     case "testid":
       return page.getByTestId(l.value);
@@ -158,6 +158,30 @@ export async function suggestRepair(page: Page, target: SpecLocator, kind?: stri
 }
 
 /**
+ * The page itself, then frames inside it that come from the same site. A frame
+ * from another site (an embedded payment form, an ad) is never searched or clicked.
+ */
+function scopes(page: Page): (Page | Frame)[] {
+  let origin = "";
+  try {
+    origin = new URL(page.url()).origin;
+  } catch {
+    return [page];
+  }
+  const inside = page.frames().filter((f) => {
+    if (f === page.mainFrame()) return false;
+    const url = f.url();
+    if (url.startsWith("about:")) return true; // inline and blank frames belong to their parent
+    try {
+      return new URL(url).origin === origin;
+    } catch {
+      return false;
+    }
+  });
+  return [page, ...inside];
+}
+
+/**
  * Find the first locator that matches. Pages fill in after they load, so when
  * nothing matches yet this keeps looking for a few seconds (3 by default for
  * visible controls) before giving up.
@@ -168,19 +192,21 @@ async function firstMatch(page: Page, locators: SpecLocator[], opts: { visible?:
   for (;;) {
     for (const l of ordered) {
       if (l.strategy === "url") continue;
-      const loc = buildLocator(page, l);
-      try {
-        const count = await loc.count();
-        if (!count) continue;
-        if (opts.visible) {
-          for (let i = 0; i < Math.min(count, 3); i++) {
-            if (await loc.nth(i).isVisible().catch(() => false)) return { locator: loc.nth(i), used: l };
+      for (const scope of scopes(page)) {
+        const loc = buildLocator(scope, l);
+        try {
+          const count = await loc.count();
+          if (!count) continue;
+          if (opts.visible) {
+            for (let i = 0; i < Math.min(count, 3); i++) {
+              if (await loc.nth(i).isVisible().catch(() => false)) return { locator: loc.nth(i), used: l };
+            }
+            continue;
           }
+          return { locator: loc.first(), used: l };
+        } catch {
           continue;
         }
-        return { locator: loc.first(), used: l };
-      } catch {
-        continue;
       }
     }
     if (Date.now() >= until || page.isClosed()) return null;
@@ -318,6 +344,34 @@ export function describeTarget(page: Page, step: WorkflowStep, inputs: Record<st
 export function executeStep(step: WorkflowStep, ctx: ExecContext): Promise<ExecResult> {
   return deadline(ctx.page, step.timeoutMs * 2 + 10_000, runStep(step, ctx));
 }
+
+/**
+ * Reads a table or list from the page as data. Built with `new Function` so no build
+ * tool can rewrite it before the browser runs it.
+ */
+const READ_SHAPE = new Function("el", `
+              var clean = function (t) { return (t || "").replace(/\\s+/g, " ").trim().slice(0, 500); };
+              if (el instanceof HTMLTableElement) {
+                var rows = Array.from(el.rows).map(function (r) { return Array.from(r.cells).map(function (c) { return clean(c.textContent); }); });
+                var head = el.tHead && el.tHead.rows[0] ? Array.from(el.tHead.rows[0].cells).map(function (c) { return clean(c.textContent); }) : null;
+                var headers = head || rows[0] || [];
+                var body = head ? rows.slice(el.tHead.rows.length) : rows.slice(1);
+                return {
+                  headers: headers,
+                  rows: body.slice(0, 200).map(function (r) {
+                    var o = {};
+                    headers.forEach(function (h, i) { o[h || "column " + (i + 1)] = r[i] || ""; });
+                    return o;
+                  }),
+                  total: body.length,
+                };
+              }
+              if (el instanceof HTMLUListElement || el instanceof HTMLOListElement) {
+                var items = Array.from(el.children).map(function (c) { return clean(c.textContent); });
+                return { items: items.slice(0, 200), total: items.length };
+              }
+              return null;
+            `) as (el: Element) => ({ total: number } & Record<string, unknown>) | null;
 
 /**
  * Things a page does on its own while a step runs: pop-up windows and dialogs.
@@ -526,7 +580,15 @@ async function runStepInner(step: WorkflowStep, ctx: ExecContext): Promise<ExecR
     case "extract": {
       const match = await firstMatch(page, step.locators, { waitMs: 3000 });
       const text = match ? ((await match.locator.first().innerText().catch(() => "")) || "").trim() : "";
-      return { output: { text }, evidence: { ...evidence, length: text.length } };
+      // A table or list comes back as data, not one block of text. At most 200 rows.
+      const shape = match
+        ? await match.locator
+            .first()
+            .evaluate(READ_SHAPE)
+            .then((v) => v as ({ total: number } & Record<string, unknown>) | null)
+            .catch(() => null)
+        : null;
+      return { output: shape ? { text, ...shape } : { text }, evidence: { ...evidence, length: text.length, ...(shape ? { rows: shape.total } : {}) } };
     }
 
     case "download": {

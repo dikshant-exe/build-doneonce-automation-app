@@ -1,0 +1,113 @@
+/** What the screens actually show and do, driven like a person would, in a real browser. */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { after, before, describe, it } from "node:test";
+import { chromium, type Browser, type Locator, type Page } from "playwright";
+
+const poll = async (check: () => Promise<boolean>, what: string) => {
+  for (let i = 0; i < 40; i++) {
+    if (await check().catch(() => false)) return;
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  assert.fail(`Timed out waiting for: ${what}`);
+};
+const expect = (loc: Locator) => ({
+  toBeVisible: () => loc.first().waitFor({ state: "visible" }),
+  toHaveCount: (n: number) => poll(async () => (await loc.count()) === n, `count ${n}`),
+  toBeDisabled: () => poll(() => loc.first().isDisabled(), "disabled"),
+  toBeEnabled: () => poll(() => loc.first().isEnabled(), "enabled"),
+  toContainText: (t: RegExp | string) => poll(async () => (typeof t === "string" ? (await loc.first().innerText()).includes(t) : t.test(await loc.first().innerText())), String(t)),
+});
+
+const BASE = "http://127.0.0.1:3100";
+const auth = { "content-type": "application/json", authorization: "Bearer test-token" };
+
+let browser: Browser;
+let page: Page;
+before(async () => {
+  browser = await chromium.launch({ args: process.getuid?.() === 0 ? ["--no-sandbox"] : [] });
+  page = await (await browser.newContext({ extraHTTPHeaders: { authorization: "Bearer test-token" } })).newPage();
+  page.setDefaultTimeout(8000);
+});
+after(async () => browser?.close());
+
+describe("screens", () => {
+  let workflowId = "";
+
+  it("Home offers the sample portal when nothing is saved yet", async () => {
+    await page.goto(BASE + "/");
+    await expect(page.getByRole("heading", { name: "Home" })).toBeVisible();
+    await expect(page.getByText("Try it with the sample portal")).toBeVisible();
+  });
+
+  it("the sample mailbox says it is a simulation", async () => {
+    await page.goto(BASE + "/mailbox");
+    await expect(page.getByText("Simulation mode")).toBeVisible();
+    await expect(page.getByText(/Nothing is delivered to the internet/)).toBeVisible();
+  });
+
+  it("an imported workflow shows up on Home and in the library, with its step count", async () => {
+    const pkg = JSON.parse(readFileSync("examples/invoice-email.dohoro.json", "utf8"));
+    pkg.workflows[0].provenance.reviewedAt = new Date().toISOString();
+    const made = await (await fetch(`${BASE}/api/workflows`, { method: "POST", headers: auth, body: JSON.stringify(pkg) })).json();
+    workflowId = made.workflowIds[0];
+    await page.goto(BASE + "/");
+    await expect(page.getByText("Try it with the sample portal")).toHaveCount(0);
+    await page.goto(BASE + "/library");
+    const row = page.getByRole("listitem").filter({ hasText: pkg.workflows[0].name });
+    await expect(row).toBeVisible();
+    await expect(row).toContainText(/\d+ steps/);
+  });
+
+  it("library search narrows the list and says when nothing matches", async () => {
+    await page.goto(BASE + "/library");
+    await page.getByPlaceholder("Search workflows…").fill("zzzz-nothing");
+    await expect(page.getByText("No workflows match")).toBeVisible();
+    await page.getByPlaceholder("Search workflows…").fill("");
+    await expect(page.getByRole("link", { name: /invoice/i }).first()).toBeVisible();
+  });
+
+  it("duplicating a workflow adds a second one", async () => {
+    await page.goto(BASE + "/library");
+    await expect(page.getByRole("button", { name: "Duplicate" })).toBeVisible(); // the list loads after the page
+    const before = await page.getByRole("button", { name: "Duplicate" }).count();
+    await page.getByRole("button", { name: "Duplicate" }).first().click();
+    await expect(page.getByText("Duplicated.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Duplicate" })).toHaveCount(before + 1);
+  });
+
+  it("the editor can reorder a step, add a step, exclude a step, and save a new version", async () => {
+    await page.goto(`${BASE}/workflows/${workflowId}`);
+    const steps = page.getByRole("button", { name: /^Move step \d+ down$/ });
+    const first = page.getByRole("listitem").filter({ has: page.getByRole("button", { name: "Move step 1 down" }) });
+    const firstLabel = (await first.innerText()).split("\n").join(" ");
+    await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
+
+    await steps.first().click(); // move step 1 down
+    const reordered = page.getByRole("listitem").filter({ has: page.getByRole("button", { name: "Move step 2 down" }) });
+    assert.equal((await reordered.innerText()).split("\n").join(" "), firstLabel.replace(/^1/, "2"), "the first step is now second");
+    await expect(page.getByRole("button", { name: "Save as new version" })).toBeEnabled();
+
+    const active = async () => Number(/(\d+) active steps/.exec(await page.getByText(/\d+ active steps/).innerText())![1]);
+    const n = await active();
+    await page.getByLabel("Visible text").fill("Extra button");
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    assert.equal(await active(), n + 1);
+
+    await page.getByRole("button", { name: /^Move step 1 down$/ }).locator("xpath=ancestor::li[1]").getByRole("button").first().click();
+    await page.getByRole("button", { name: "Exclude step" }).click();
+    await expect(page.getByText("excluded").first()).toBeVisible();
+    assert.equal(await active(), n);
+
+    await page.getByRole("button", { name: "Save as new version" }).click();
+    await expect(page.getByText(/Saved as version 2/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
+  });
+
+  it("a run page never shows an invented progress percentage", async () => {
+    const run = await (await fetch(`${BASE}/api/runs`, { method: "POST", headers: auth, body: JSON.stringify({ workflowId, mode: "single", input: {}, start: false }) })).json();
+    await page.goto(`${BASE}/runs/${run.runId}`);
+    await expect(page.getByRole("main")).toBeVisible();
+    assert.ok(!/\b\d{1,3}\s?%/.test(await page.getByRole("main").innerText()), "no percentage on screen");
+  });
+});

@@ -11,6 +11,8 @@ import { validateSpec } from "../src/lib/workflow/schema";
 
 let server: Server, browser: Browser, page: Page, origin: string;
 let confirmedHits = 0;
+let foreignOrigin = "";
+let foreign: Server;
 
 const HOME = `<!doctype html><title>Engine test</title><body>
 <button onclick="alert('Saved!')">Say hi</button>
@@ -18,10 +20,12 @@ const HOME = `<!doctype html><title>Engine test</title><body>
 <a href="/next" target="_blank">New tab link</a>
 <button onclick="window.open('/next')">Open window</button>
 <button onclick="document.title='clicked'">Plain</button>
+<table id="t"><thead><tr><th>Name</th><th>Amount</th></tr></thead><tbody><tr><td>Asha</td><td>10</td></tr><tr><td>Bo</td><td>20</td></tr></tbody></table><ul id="l"><li>one</li><li>two</li></ul>
 <div id="slot"></div>
 <script>setTimeout(()=>{slot.innerHTML='<button onclick="document.title=\\'late\\'">Late button</button>'},1200)</script>
 <div style="height:3000px"></div><button onclick="document.title='bottom'">Far below</button>
-<iframe srcdoc="<button>Inside frame</button>"></iframe>
+<iframe srcdoc="<button onclick=&quot;parent.document.title='from frame'&quot;>Inside frame</button>"></iframe>
+<iframe id="foreign" src="FOREIGN/frame"></iframe>
 </body>`;
 
 before(async () => {
@@ -31,8 +35,14 @@ before(async () => {
       return res.end("ok");
     }
     res.setHeader("content-type", "text/html");
-    res.end(req.url === "/next" ? "<title>Next page</title><p>Next</p>" : HOME);
+    res.end(req.url === "/next" ? "<title>Next page</title><p>Next</p>" : req.url === "/frame" ? "<button>Same-site frame button</button>" : HOME.replace("FOREIGN", foreignOrigin));
   });
+  foreign = createServer((_req, res) => {
+    res.setHeader("content-type", "text/html");
+    res.end("<button>Foreign frame button</button>");
+  });
+  await new Promise<void>((r) => foreign.listen(0, "127.0.0.1", r));
+  foreignOrigin = `http://localhost:${(foreign.address() as { port: number }).port}`;
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   browser = await launchClean();
@@ -41,12 +51,22 @@ before(async () => {
 after(async () => {
   await browser?.close();
   server?.close();
+  foreign?.close();
 });
 
 const click = async (text: string, timeoutMs = 5000) => {
   const checked = validateSpec({
     schemaVersion: 1, id: "e", version: 1, name: "Engine", description: "", allowedOrigins: [origin], inputs: [],
     steps: [{ id: "s1", kind: "click", label: text, timeoutMs, locators: [{ strategy: "text", value: text, weight: 90 }], sideEffect: "local-write" }],
+  });
+  assert.ok(checked.ok);
+  const spec = (checked as { spec: Parameters<typeof executeStep>[1]["spec"] }).spec;
+  return executeStep(spec.steps[0]!, { page, spec, inputs: {}, runDir: mkdtempSync(join(tmpdir(), "eng-")) });
+};
+const extract = async (selector: string) => {
+  const checked = validateSpec({
+    schemaVersion: 1, id: "x", version: 1, name: "Extract", description: "", allowedOrigins: [origin], inputs: [],
+    steps: [{ id: "x1", kind: "extract", label: "Read", locators: [{ strategy: "css", value: selector, weight: 90 }] }],
   });
   assert.ok(checked.ok);
   const spec = (checked as { spec: Parameters<typeof executeStep>[1]["spec"] }).spec;
@@ -104,8 +124,26 @@ describe("browser engine", () => {
     assert.ok(Date.now() - started < 9000);
   });
 
-  it("does not see inside a frame (unsupported, and reported rather than guessed)", async () => {
+  it("clicks inside a frame that belongs to the same page", async () => {
     await fresh();
-    await assert.rejects(click("Inside frame"), code("locator-not-found"));
+    await click("Inside frame");
+    assert.equal(await page.title(), "from frame");
+  });
+
+  it("never searches or clicks a frame from another site", async () => {
+    await fresh();
+    await page.frameLocator("#foreign").locator("button").waitFor();
+    await assert.rejects(click("Foreign frame button"), code("locator-not-found"));
+  });
+
+  it("reads a table as rows keyed by their headings, and a list as items", async () => {
+    await fresh();
+    const t = await extract("#t");
+    assert.deepEqual(t.output.rows, [{ Name: "Asha", Amount: "10" }, { Name: "Bo", Amount: "20" }]);
+    assert.equal(t.output.total, 2);
+    const l = await extract("#l");
+    assert.deepEqual(l.output.items, ["one", "two"]);
+    const plain = await extract("title");
+    assert.equal("rows" in plain.output, false);
   });
 });

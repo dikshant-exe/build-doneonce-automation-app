@@ -1,3 +1,8 @@
+## New in 0.7.6
+
+- **Frames and tables:** steps can now use buttons and fields inside a frame from the same site (frames from other sites are never touched), and "read" steps return a table as rows or a list as items.
+- More automated tests of the screens (home, library, editor, mailbox, run page).
+
 ## New in 0.7.5
 
 - **Back up and restore (Settings):** download one file with your workflows, history, emails and uploaded files, and restore it later. A restore is checked first, takes effect when Dohoro next starts, and your earlier data is kept as a copy. Passwords, keys and website sign-ins are not in a backup.

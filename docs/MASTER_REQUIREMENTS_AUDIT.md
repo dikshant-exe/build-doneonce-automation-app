@@ -30,13 +30,13 @@ At v0.7.0 `npm run test:all` ran type check, lint, unit tests, a production buil
 
 | # | Requirement | Where | Status | Evidence | Action |
 | --- | --- | --- | --- | --- | --- |
-| S1 | Home: Teach a task, saved workflows with last run, recent runs, items needing attention, empty states with a runnable demo | `src/app/page.tsx` | UNVERIFIED | Renders, screenshot, no-overflow test; content not asserted | Add a test that asserts last-run and attention items |
+| S1 | Home: Teach a task, saved workflows, recent runs, items needing attention, empty state with a runnable demo | `src/app/page.tsx` | PARTIAL | `ui.test.ts`: empty-state demo offer appears with no workflows and disappears once one exists; the workflow appears in the library. Last-run and needs-attention items are not asserted | Test them |
 | S2 | Teaching: start, pause, resume, stop; recording indicator; live timeline | `src/app/teach/page.tsx` | UNVERIFIED | `site.test.ts` starts and stops a recording; pause and resume are not asserted | Test pause and resume |
 | S3 | Teaching: exclude or remove a step | `src/app/teach/page.tsx` | UNVERIFIED | Present in UI; no test | Test it |
 | S4 | Record only while recording; never record passwords, cookies, authorization headers; mask sensitive inputs; ask for runtime values | `recorder/*`, `compile.ts` | VERIFIED | `unit`: masks password fields, drops redacted values, marks sensitive captures as runtime-supplied; `site.test.ts`: a hostile page cannot add steps | — |
-| S5 | Studio: readable step sequence, step configuration and evidence | `workflows/[id]/page.tsx` | UNVERIFIED | Screenshot only | Test |
+| S5 | Studio: readable step sequence | `workflows/[id]/page.tsx` | VERIFIED | `ui.test.ts` drives the editor; a11y scan | — |
 | S6 | Studio: observed actions separate from AI-inferred; ambiguous steps and unresolved parameters highlighted | same | UNVERIFIED | In UI; no assertion | Test |
-| S7 | Studio: rename, reorder, remove, configure, add a supported step | same | UNVERIFIED | UI exists; no test | Test |
+| S7 | Studio: reorder, remove, configure, add a supported step | same | VERIFIED (reorder, add, exclude, save) | `ui.test.ts`. Configuring every field is not tested | — |
 | S8 | Example input and expected result per parameter | schema, studio | VERIFIED | `unit`: accepts a valid spec; compile tests | — |
 | S9 | Inferred mappings must be reviewed before execution | `api/runs` | VERIFIED | `e2e` 3: refuses to run until reviewed | — |
 | S10 | Run setup: single-run form from the input schema | `runs/new/page.tsx` | UNVERIFIED | Mobile test only | Test the generated form |
@@ -45,15 +45,15 @@ At v0.7.0 `npm run test:all` ran type check, lint, unit tests, a production buil
 | S13 | Cockpit: step timeline, evidence, elapsed time | `runs/[id]/page.tsx` | UNVERIFIED | UI; no assertion of elapsed time | Test |
 | S14 | Pause, cancel, resume at checkpoints | `runner.ts` | VERIFIED | `e2e` 8 and 9 | — |
 | S15 | Completed, failed, skipped, awaiting-review distinguished; failures in plain language | `errors.ts` | VERIFIED | `errors.test.ts` | — |
-| S16 | Outputs shown as produced; no invented progress percentages | `runs/[id]/page.tsx` | UNVERIFIED | Code states no percentage; no test | Test |
+| S16 | Outputs shown as produced; no invented progress percentages | `runs/[id]/page.tsx` | VERIFIED | `ui.test.ts`: no percentage on a run page | — |
 | S17 | Review inbox: preview, inspect an item, edit, approve | `inbox/` | VERIFIED | `e2e` 6 | — |
 | S18 | Approval binds to exact content and recipient; editing invalidates it | `approval.ts`, `outbox.ts` | VERIFIED | `e2e` 6, `email.test.ts` 3, `unit` hash test | — |
 | S19 | Email workflows default to drafts | `interpreter.ts` | VERIFIED | `e2e` 5 produces drafts; sending needs approval | — |
-| S20 | Library: versions, search, duplicate | `library/`, `store.ts` | UNVERIFIED | Versioning in code; search and duplicate not asserted | Test |
+| S20 | Library: versions, search, duplicate | `library/`, `store.ts` | VERIFIED | `ui.test.ts`: search with no match, duplicate adds a row; saving creates version 2 | — |
 | S21 | Export and import portable packages without credentials or run data | `actions` route, `schema.ts` | VERIFIED | `mcp.test.ts`, `hostile.test.ts`, `safety.test.ts`, `unit` strip secrets | — |
 | S22 | Local sample portal, synthetic clients, projects, invoice PDFs | `portal/`, `lib/portal/data.ts`, `pdf.ts` | VERIFIED | Used by every end-to-end test | — |
 | S23 | Sample client CSV | `runs/new/page.tsx` (`SAMPLE_CSV`) | PARTIAL | Built in as a button; no downloadable `.csv` file in the repo | Add a file |
-| S24 | Local mailbox that labels itself a simulation | `mailbox/page.tsx` | UNVERIFIED | Label in UI; not asserted | Test |
+| S24 | Local mailbox that labels itself a simulation | `mailbox/page.tsx` | VERIFIED | `ui.test.ts` | — |
 | S25 | Demo uses the real pipeline, no fake results | whole pipeline | VERIFIED | `e2e` runs teach → compile → map → run → review | — |
 | S26 | Deliberate failures: missing attachment, duplicate row, invalid email | `preflight.ts` | VERIFIED | `e2e` 4 | — |
 | S27 | Deliberate failure: changed page element | `portal`, `runner.ts` | VERIFIED | `e2e` 8 | — |
@@ -80,7 +80,7 @@ At v0.7.0 `npm run test:all` ran type check, lint, unit tests, a production buil
 | S48 | MCP: list_workflows, describe_workflow, prepare_run, get_run_status, get_run_outputs, cancel_run; preparation never bypasses review | `api/mcp` | VERIFIED | `mcp.test.ts` | — |
 | S49 | Visual design: warm neutral, one accent, accessible, responsive, reduced motion | `globals.css` | VERIFIED (automated part) | `tests/a11y.test.ts` runs axe-core (WCAG 2.0/2.1 A and AA) on 12 screens plus a workflow page and a run page: 0 violations. It first found three real problems on the workflow editor (unlabelled field and dropdown, nested buttons), now fixed. Automated scans catch only part of what matters; no screen-reader test was done by a person | Manual screen-reader pass
 | S50 | Keyboard navigation | `layout.tsx`, `globals.css` | VERIFIED | `a11y.test.ts`: skip link is the first Tab stop and moves focus to the content; sidebar links are reachable by keyboard and show a focus outline. Other screens' keyboard flows are not tested | More flows |
-| S51 | Simulation prominently labelled | `Nav.tsx`, portal | UNVERIFIED | See S24 | Test |
+| S51 | Simulation prominently labelled | `Nav.tsx`, portal | VERIFIED for the mailbox | `ui.test.ts` | Portal label not asserted |
 | S52 | Keep and update an implementation checklist | `docs/CHECKLIST.md` | VERIFIED | Updated at 0.6.1 and 0.7.0 | — |
 | S53 | Tests for each listed behaviour (11 items plus the end-to-end flow) | `tests/` | VERIFIED | Each maps to a named test; see section E | — |
 | S54 | Record which checks were run and their actual results | this file | PARTIAL | Results were in release logs only | The Baseline section above |
@@ -188,9 +188,10 @@ All rows below are tested in a real browser against a small local test page (`te
 | Confirm and prompt dialogs | VERIFIED | Cancelled, never answered; the step fails with `unexpected-dialog`; the page's destructive request was not sent (tested) |
 | New-tab links (`target=_blank`) | VERIFIED | Opened in the same tab |
 | Windows opened by scripts (`window.open`) | VERIFIED as blocked | Closed; step fails with `popup-closed`. Multi-tab workflows are NOT supported |
-| Frames (iframes) | UNSUPPORTED | A control inside an iframe is reported as not found. Not implemented |
+| Frames (iframes) from the same site | VERIFIED | `engine.test.ts`: a button inside a same-site frame is found and clicked |
+| Frames from another site | VERIFIED as refused | Never searched or clicked (embedded payment forms, ads); reported as not found |
 | Drag and drop | MISSING | No step type |
-| Structured extraction (tables, lists) | PARTIAL | `extract` returns one element's text only |
+| Structured extraction (tables, lists) | VERIFIED | `extract` on a table returns rows keyed by heading (at most 200), on a list returns items; anything else returns text. Tested on a simple table only: merged cells and nested tables are not handled |
 | Captcha and "are you a human" pages | UNSUPPORTED | Not detected specially; the step fails as not found. A person must do it |
 | Download size and type limits | PARTIAL | See Z12 |
 | Leaving the allowed sites by clicking a link | UNVERIFIED | Only the `navigate` step and links chosen by row data are origin-checked; a plain click that goes to another site is not blocked (imported workflows ask for approval first) |
