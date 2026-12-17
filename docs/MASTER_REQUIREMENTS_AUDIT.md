@@ -180,9 +180,9 @@ At v0.7.0 `npm run test:all` ran type check, lint, unit tests, a production buil
 
 | Capability | Status | Evidence / limit |
 | --- | --- | --- |
-| Windows, macOS (Apple silicon and Intel), Linux installers built in CI, started in a smoke test | VERIFIED in CI | Release workflow; never installed by hand by the maintainer |
+| Windows, macOS (Apple silicon and Intel), Linux installers built in CI, started in a smoke test | VERIFIED in CI | Release workflow; never installed by hand by the maintainer. GitHub's Apple-silicon runner is sometimes cancelled before it starts; rerunning the failed job fixes it |
 | Reproducible builds | PARTIAL | Pinned lockfile and `npm ci`; builds are not compared bit for bit |
-| Checksums and software bill of materials with each release | IMPLEMENTED BUT UNVERIFIED | Added to the release workflow in 0.7.9; the SBOM command was run locally (69 production components). The workflow step has not yet run in CI |
+| Checksums and software bill of materials with each release | VERIFIED in CI | Release v0.7.9 carries `SHA256SUMS.txt` (6 entries) and `dohoro-sbom.cdx.json`. I read the published checksum list; I did not independently recompute the installers' hashes |
 | Code signing and notarization | BLOCKED | Needs paid certificates and accounts. Installers are unsigned and the README says so |
 | Automatic updates and rollback | MISSING | Updating means installing the new version; your data and migrations carry over, and a backup can be taken first |
 | SEO, sitemap, robots, public docs | PARTIAL | Built (`docs/`), but GitHub Pages is off until the owner enables it |
