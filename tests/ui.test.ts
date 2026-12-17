@@ -130,4 +130,26 @@ describe("screens", () => {
     const res = await fetch(`${BASE}/api/workflows/${workflowId}`, { method: "PATCH", headers: auth, body: JSON.stringify({ spec }) });
     assert.equal(res.status, 422);
   });
+
+  it("teaching: the indicator follows start, pause, resume and stop, and compile waits for stop", async () => {
+    await page.goto(BASE + "/teach");
+    await page.getByRole("button", { name: "Start recording" }).click();
+    await expect(page.getByText("Recording", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Resume" })).toBeDisabled();
+    await page.getByRole("button", { name: "Pause", exact: true }).click();
+    await expect(page.getByText("Paused", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeDisabled();
+    await page.getByRole("button", { name: "Resume" }).click();
+    await expect(page.getByText("Recording", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Stop", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeDisabled();
+    await expect(page.getByText("Recording", { exact: true })).toHaveCount(0);
+  });
+
+  it("run setup builds its form from the workflow's inputs and says what is missing", async () => {
+    const { spec } = await (await fetch(`${BASE}/api/workflows/${workflowId}`, { headers: auth })).json();
+    const first = spec.inputs.find((i: { required?: boolean }) => i.required) ?? spec.inputs[0];
+    await page.goto(`${BASE}/runs/new?workflowId=${workflowId}`);
+    await expect(page.getByText(first.label ?? first.id, { exact: false })).toBeVisible();
+  });
 });

@@ -191,6 +191,15 @@ describe("flagship local demonstration", { timeout: 300_000 }, () => {
     assert.ok(blocked.some((b) => b.error.code === "duplicate-key"));
     assert.ok(final.steps.every((s: any) => s.status !== "running"), "no step left running");
 
+    // Rerun rules for single rows: only a row that could change by running again is accepted.
+    const retry = (itemId: string) => api(`/api/runs/${runId}/items/${itemId}`, { method: "POST", body: JSON.stringify({ action: "retry" }) });
+    const one = blocked[0];
+    const blockedTry = await retry(one.id);
+    assert.equal(blockedTry.status, 409, "a row blocked by its data is not rerun");
+    assert.match(blockedTry.json.error, /blocked by preflight/);
+    assert.equal((await retry("no-such-item")).status, 404);
+    assert.equal((await api(`/api/runs/${runId}/items/${one.id}`, { method: "POST", body: JSON.stringify({ action: "delete" }) })).status, 400);
+
     const mailbox = await api("/api/mailbox");
     const drafts = (mailbox.json.messages as any[]).filter((m) => m.direction === "draft" && !demoDrafts.has(m.id));
     assert.equal(drafts.length, 3, `expected 3 drafts, got ${drafts.length}: ${drafts.map((d) => d.to).join(", ")}`);

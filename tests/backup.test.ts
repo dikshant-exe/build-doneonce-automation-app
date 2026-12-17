@@ -87,4 +87,39 @@ describe("backup and restore", () => {
     assert.equal(restorePending(), false, "a refused file leaves nothing behind");
     writeFileSync(join(dir, "marker"), "");
   });
+
+  it("restores a backup made by an older version and upgrades it, keeping its data", async () => {
+    const { readFileSync: read, copyFileSync } = await import("node:fs");
+    const { drizzle } = await import("drizzle-orm/libsql");
+    const { migrate } = await import("drizzle-orm/libsql/migrator");
+    const { stageRestore } = await import("../src/lib/backup");
+    const { applyPendingRestore } = await import("../src/lib/restore");
+
+    // Make a database that looks like version 0.6: no indexes from the last migration, and it is not recorded as applied.
+    const old = join(dir, "old.db");
+    copyFileSync(join(dir, "doneonce.db"), old);
+    const c = createClient({ url: `file:${old}` });
+    const idx = (await c.execute("SELECT name FROM sqlite_master WHERE type='index' AND sql IS NOT NULL AND name NOT LIKE 'sqlite_%' AND name IN (SELECT name FROM sqlite_master WHERE sql LIKE 'CREATE INDEX%')")).rows.map((r) => String(r[0]));
+    assert.ok(idx.length >= 5, "the current version has indexes"); assert.equal(idx.length, 11);
+    for (const name of idx) await c.execute(`DROP INDEX "${name}"`);
+    await c.execute("DELETE FROM __drizzle_migrations WHERE rowid = (SELECT max(rowid) FROM __drizzle_migrations)");
+    c.close();
+
+    const entry = (name: string, data: Buffer) => {
+      const n = Buffer.from(name);
+      const h = Buffer.alloc(8);
+      h.writeUInt32BE(n.length, 0);
+      h.writeUInt32BE(data.length, 4);
+      return Buffer.concat([h, n, data]);
+    };
+    await stageRestore(Buffer.concat([Buffer.from("DHBK1"), gzipSync(entry("db", read(old)))]));
+    assert.equal(applyPendingRestore(), true);
+
+    const fresh = createClient({ url: `file:${join(dir, "doneonce.db")}` });
+    assert.equal((await fresh.execute("SELECT name FROM sqlite_master WHERE type='index' AND sql IS NOT NULL AND name NOT LIKE 'sqlite_%' AND name IN (SELECT name FROM sqlite_master WHERE sql LIKE 'CREATE INDEX%')")).rows.length, 0, "restored as it was");
+    await migrate(drizzle(fresh), { migrationsFolder: "drizzle" });
+    assert.ok((await fresh.execute("SELECT name FROM sqlite_master WHERE type='index' AND sql IS NOT NULL AND name NOT LIKE 'sqlite_%' AND name IN (SELECT name FROM sqlite_master WHERE sql LIKE 'CREATE INDEX%')")).rows.length >= 5, "upgraded on start");
+    assert.deepEqual((await fresh.execute("SELECT name FROM workflows ORDER BY name")).rows.map((r) => String(r[0])), ["Keep me"], "data kept");
+    fresh.close();
+  });
 });

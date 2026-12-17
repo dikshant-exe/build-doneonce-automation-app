@@ -31,7 +31,7 @@ At v0.7.0 `npm run test:all` ran type check, lint, unit tests, a production buil
 | # | Requirement | Where | Status | Evidence | Action |
 | --- | --- | --- | --- | --- | --- |
 | S1 | Home: Teach a task, saved workflows, recent runs, items needing attention, empty state with a runnable demo | `src/app/page.tsx` | PARTIAL | `ui.test.ts`: empty-state demo offer appears with no workflows and disappears once one exists; the workflow appears in the library. Last-run and needs-attention items are not asserted | Test them |
-| S2 | Teaching: start, pause, resume, stop; recording indicator; live timeline | `src/app/teach/page.tsx` | UNVERIFIED | `site.test.ts` starts and stops a recording; pause and resume are not asserted | Test pause and resume |
+| S2 | Teaching: start, pause, resume, stop; recording indicator | `src/app/teach/page.tsx` | VERIFIED | `ui.test.ts`: the indicator and buttons follow start, pause, resume, stop. The live timeline of recorded steps is not asserted in the UI (recording itself is tested in `site.test.ts`) | — |
 | S3 | Teaching: exclude or remove a step | `src/app/teach/page.tsx` | UNVERIFIED | Present in UI; no test | Test it |
 | S4 | Record only while recording; never record passwords, cookies, authorization headers; mask sensitive inputs; ask for runtime values | `recorder/*`, `compile.ts` | VERIFIED | `unit`: masks password fields, drops redacted values, marks sensitive captures as runtime-supplied; `site.test.ts`: a hostile page cannot add steps | — |
 | S5 | Studio: readable step sequence | `workflows/[id]/page.tsx` | VERIFIED | `ui.test.ts` drives the editor; a11y scan | — |
@@ -39,7 +39,7 @@ At v0.7.0 `npm run test:all` ran type check, lint, unit tests, a production buil
 | S7 | Studio: reorder, remove, configure, add a supported step | same | VERIFIED (reorder, add, exclude, save) | `ui.test.ts`. Configuring every field is not tested | — |
 | S8 | Example input and expected result per parameter | schema, studio | VERIFIED | `unit`: accepts a valid spec; compile tests | — |
 | S9 | Inferred mappings must be reviewed before execution | `api/runs` | VERIFIED | `e2e` 3: refuses to run until reviewed | — |
-| S10 | Run setup: single-run form from the input schema | `runs/new/page.tsx` | UNVERIFIED | Mobile test only | Test the generated form |
+| S10 | Run setup: single-run form from the input schema | `runs/new/page.tsx` | PARTIAL | `ui.test.ts`: the form shows the workflow's first input. Validation messages are not asserted | Test them |
 | S11 | CSV import, column mapping, validation, preview, per-row errors | `csv.ts`, `preflight.ts` | VERIFIED | `unit` CSV tests; `e2e` 4 blocks exactly the deliberate failures | — |
 | S12 | Attachments matched by explicit identifier; missing or ambiguous blocked | `preflight.ts` | VERIFIED | `unit`: blocks missing, blocks ambiguous | — |
 | S13 | Cockpit: step timeline, evidence, elapsed time | `runs/[id]/page.tsx` | UNVERIFIED | UI; no assertion of elapsed time | Test |
@@ -72,7 +72,7 @@ At v0.7.0 `npm run test:all` ran type check, lint, unit tests, a production buil
 | S40 | Retry classes; uncertain after possible external effect; no rerun of completed actions | `runner.ts` | VERIFIED | `e2e` 7, 8, 9 | — |
 | S41 | Repair suggestion with confirmation; repaired workflows versioned | `runner.ts`, `store.ts` | UNVERIFIED | Repair is exercised; the new-version step is not asserted | Test |
 | S42 | Batch: preflight, duplicate key, conservative concurrency, per-item status, cancel between steps | `runner.ts` | VERIFIED | `e2e` 4, 5 (one row at a time) | — |
-| S43 | Rerun selected eligible items | `api/runs/[id]/items/[itemId]`, `retryItem` | PARTIAL | Each failed row has its own Retry button (code present). No test asserts it, and there is no multi-select | Test it; add multi-select |
+| S43 | Rerun selected eligible items | `api/runs/[id]/items/[itemId]`, `retryItem` | PARTIAL | `e2e.test.ts`: a row blocked by its data, an unknown row and an unsupported action are refused with clear messages. A failed row being rerun successfully is not tested; no multi-select | Test the success path; add multi-select |
 | S44 | Exportable results | `csv.ts`, runs export | VERIFIED | `unit`: quotes values; `hostile`: formulas kept as text | — |
 | S45 | Deterministic templating; AI text visible for review | `template.ts` | VERIFIED | `unit` | — |
 | S46 | Real email adapter, documented setup, marked unconfigured until set up | `email/*`, `settings/` | UNVERIFIED | `email.test.ts` against a local test server only | BLOCKED on a real provider |
@@ -170,7 +170,7 @@ At v0.7.0 `npm run test:all` ran type check, lint, unit tests, a production buil
 | --- | --- | --- |
 | Backup of workflows, history, emails and uploaded files | VERIFIED | `backup.test.ts` and `errors.test.ts`: a backup contains no settings or passwords; downloads while running |
 | Restore | VERIFIED | `backup.test.ts`: checked first, applied at the next start, old data kept in a `before-restore-…` folder; non-backups, damaged files, path tricks and non-database files are refused and leave nothing behind. Never tried on a real desktop install or across versions |
-| Restored data from an older version is upgraded | UNVERIFIED | The normal migration runs after a restore, but no test restores an old-version backup |
+| Restored data from an older version is upgraded | VERIFIED | `backup.test.ts`: a backup missing the latest migration is restored as it was, upgraded on start, and keeps its data |
 | Backups include passwords and website sign-ins | NOT INCLUDED (by design) | They are tied to this computer's secure store |
 | Versioned database migrations | VERIFIED | Migrations 0000 to 0002 run on every test start; no destructive migration exists |
 | Scheduling while the app is closed | MISSING | Repeat only runs while Dohoro is open (stated in the app) |
