@@ -316,6 +316,16 @@ async function deadline<T>(page: Page, ms: number, work: Promise<T>): Promise<T>
  * What the step will actually touch, read from the page. A workflow's own names
  * and first-choice locators can say one thing while a fallback does another.
  */
+function describeElement(locator: Locator): Promise<string> {
+  return locator.evaluate((el) => {
+    const e = el as HTMLInputElement;
+    const field = ["INPUT", "SELECT", "TEXTAREA"].includes(e.tagName) && !["submit", "button", "image"].includes(e.type);
+    const words = field ? e.getAttribute("aria-label") || e.labels?.[0]?.textContent || e.name || e.placeholder : e.innerText || e.value || e.getAttribute("aria-label") || e.title;
+    const link = e.getAttribute("href");
+    return `${e.tagName.toLowerCase()} "${(words || "").replace(/\s+/g, " ").trim().slice(0, 80)}"${link ? ` → ${link.slice(0, 120)}` : ""}`;
+  });
+}
+
 export function describeTarget(page: Page, step: WorkflowStep, inputs: Record<string, unknown>): Promise<string> {
   const work = async () => {
     const { locators } = bindLocators(step, inputs);
@@ -330,13 +340,10 @@ export function describeTarget(page: Page, step: WorkflowStep, inputs: Record<st
         repair,
       });
     }
-    return match.locator.evaluate((el) => {
-      const e = el as HTMLInputElement;
-      const field = ["INPUT", "SELECT", "TEXTAREA"].includes(e.tagName) && !["submit", "button", "image"].includes(e.type);
-      const words = field ? e.getAttribute("aria-label") || e.labels?.[0]?.textContent || e.name || e.placeholder : e.innerText || e.value || e.getAttribute("aria-label") || e.title;
-      const link = e.getAttribute("href");
-      return `${e.tagName.toLowerCase()} "${(words || "").replace(/\s+/g, " ").trim().slice(0, 80)}"${link ? ` → ${link.slice(0, 120)}` : ""}`;
-    });
+    const first = await describeElement(match.locator);
+    if (step.kind !== "drag") return first;
+    const drop = await firstMatch(page, step.dropTarget ?? [], { visible: true });
+    return `${first} onto ${drop ? await describeElement(drop.locator) : "(drop target not found)"}`;
   };
   return deadline(page, step.timeoutMs + 10_000, work());
 }
@@ -511,6 +518,16 @@ async function runStepInner(step: WorkflowStep, ctx: ExecContext): Promise<ExecR
       await page.waitForLoadState("domcontentloaded").catch(() => undefined);
       await expectCondition(page, step.expected);
       return { output: { pressed: "Enter" }, evidence: { ...evidence, locator: match.used } };
+    }
+
+    case "drag": {
+      const source = await firstMatch(page, step.locators, { visible: true });
+      if (!source) throw new StepError({ code: "locator-not-found", message: `Could not find the item to drag for "${step.label}".`, evidence: await captureEvidence(page) });
+      const drop = await firstMatch(page, step.dropTarget ?? [], { visible: true });
+      if (!drop) throw new StepError({ code: "locator-not-found", message: `Could not find where to drop it for "${step.label}".`, evidence: await captureEvidence(page) });
+      await source.locator.dragTo(drop.locator, { timeout: step.timeoutMs });
+      await expectCondition(page, step.expected);
+      return { output: { dragged: true }, evidence: { ...evidence, locator: source.used, dropTarget: drop.used } };
     }
 
     case "upload": {

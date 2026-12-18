@@ -22,6 +22,8 @@ const HOME = `<!doctype html><title>Engine test</title><body>
 <button onclick="window.open('/next')">Open window</button>
 <button onclick="document.title='clicked'">Plain</button>
 <table id="t"><thead><tr><th>Name</th><th>Amount</th></tr></thead><tbody><tr><td>Asha</td><td>10</td></tr><tr><td>Bo</td><td>20</td></tr></tbody></table><ul id="l"><li>one</li><li>two</li></ul>
+<div id="card" draggable="true" ondragstart="event.dataTransfer.setData('t','x')" style="width:120px;height:40px;background:#eee">Card A</div>
+<div id="lane" ondragover="event.preventDefault()" ondrop="event.preventDefault(); document.title='dropped'" style="width:200px;height:80px;background:#cde">Done lane</div>
 <div id="slot"></div>
 <script>setTimeout(()=>{slot.innerHTML='<button onclick="document.title=\\'late\\'">Late button</button>'},1200)</script>
 <div style="height:3000px"></div><button onclick="document.title='bottom'">Far below</button>
@@ -70,6 +72,15 @@ const extract = async (selector: string) => {
     steps: [{ id: "x1", kind: "extract", label: "Read", locators: [{ strategy: "css", value: selector, weight: 90 }] }],
   });
   assert.ok(checked.ok);
+  const spec = (checked as { spec: Parameters<typeof executeStep>[1]["spec"] }).spec;
+  return executeStep(spec.steps[0]!, { page, spec, inputs: {}, runDir: mkdtempSync(join(tmpdir(), "eng-")) });
+};
+const drag = async (from: string, to: string) => {
+  const checked = validateSpec({
+    schemaVersion: 1, id: "g", version: 1, name: "Drag", description: "", allowedOrigins: [origin], inputs: [],
+    steps: [{ id: "g1", kind: "drag", label: `Move ${from}`, locators: [{ strategy: "text", value: from, weight: 90 }], dropTarget: [{ strategy: "text", value: to, weight: 90 }], sideEffect: "local-write" }],
+  });
+  if (!checked.ok) throw new Error(checked.errors.join("; "));
   const spec = (checked as { spec: Parameters<typeof executeStep>[1]["spec"] }).spec;
   return executeStep(spec.steps[0]!, { page, spec, inputs: {}, runDir: mkdtempSync(join(tmpdir(), "eng-")) });
 };
@@ -166,5 +177,17 @@ describe("browser engine", () => {
     await assert.rejects(click("Continue to checkout"), code("human-check"));
     await fresh();
     await assert.rejects(click("Continue to checkout"), code("locator-not-found"), "no captcha, so it is an ordinary missing control");
+  });
+
+  it("drags an item onto a drop area", async () => {
+    await fresh();
+    await drag("Card A", "Done lane");
+    assert.equal(await page.title(), "dropped");
+  });
+
+  it("reports a missing item or drop area instead of guessing", async () => {
+    await fresh();
+    await assert.rejects(drag("Card A", "No such lane"), code("locator-not-found"));
+    await assert.rejects(drag("No such card", "Done lane"), code("locator-not-found"));
   });
 });

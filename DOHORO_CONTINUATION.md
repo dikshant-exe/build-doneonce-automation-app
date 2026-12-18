@@ -1,6 +1,6 @@
 # Dohoro continuation
 
-Baseline: `docs/MASTER_REQUIREMENTS_AUDIT.md`. Version 0.8.0.
+Baseline: `docs/MASTER_REQUIREMENTS_AUDIT.md`. Version 0.8.1.
 
 ## Done this phase
 - Website sign-ins encrypted at rest while the browser is closed (`src/lib/profile-vault.ts`), tested with a real browser.
@@ -9,7 +9,7 @@ Baseline: `docs/MASTER_REQUIREMENTS_AUDIT.md`. Version 0.8.0.
 - `npm run test:all`: every group 0 failures.
 
 ## Next, in priority order
-1. Browser engine: drag and drop. (Done 0.7.7: stop when a click leaves allowed sites. Done 0.7.6: same-site frames, tables and lists.) (Done in 0.7.2: late content, dialogs, popups, new-tab links, scrolling. See audit section F.)
+1. Browser engine: (Drag and drop done 0.8.1.) (Done 0.7.7: stop when a click leaves allowed sites. Done 0.7.6: same-site frames, tables and lists.) (Done in 0.7.2: late content, dialogs, popups, new-tab links, scrolling. See audit section F.)
 2. Batch: test the per-row Retry button; multi-select rows. (Done 0.7.3: row limit, daily email limit.)
 3. MCP: try with a real MCP client. (Done: permission switches and audit log 0.7.3; per-agent keys 0.8.0.)
 4. Real integrations: only SMTP exists. Gmail, Outlook, Sheets, Slack, Notion, webhooks are not built and must be marked unsupported until they are.

@@ -152,4 +152,16 @@ describe("screens", () => {
     await page.goto(`${BASE}/runs/new?workflowId=${workflowId}`);
     await expect(page.getByText(first.label ?? first.id, { exact: false })).toBeVisible();
   });
+
+  it("the editor can add a drag step, which asks for approval by default", async () => {
+    await page.goto(`${BASE}/workflows/${workflowId}`);
+    await page.getByLabel("Action type").selectOption("drag");
+    await page.getByLabel("Text of the item to drag").fill("Card A");
+    await expect(page.getByRole("button", { name: "Add", exact: true })).toBeDisabled();
+    await page.getByLabel("Text of where to drop it").fill("Done lane");
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(page.getByText("Drag: Card A")).toBeVisible();
+    await expect(page.getByLabel(/Ask me before this step/)).toBeVisible();
+    assert.equal(await page.getByLabel(/Ask me before this step/).isChecked(), true);
+  });
 });

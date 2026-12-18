@@ -72,7 +72,7 @@ At v0.7.0 `npm run test:all` ran type check, lint, unit tests, a production buil
 | S40 | Retry classes; uncertain after possible external effect; no rerun of completed actions | `runner.ts` | VERIFIED | `e2e` 7, 8, 9 | — |
 | S41 | Repair suggestion with confirmation; repaired workflows versioned | `runner.ts`, `store.ts` | UNVERIFIED | Repair is exercised; the new-version step is not asserted | Test |
 | S42 | Batch: preflight, duplicate key, conservative concurrency, per-item status, cancel between steps | `runner.ts` | VERIFIED | `e2e` 4, 5 (one row at a time) | — |
-| S43 | Rerun selected eligible items | `api/runs/[id]/items/[itemId]`, `retryItem` | PARTIAL | `e2e.test.ts`: a row blocked by its data, an unknown row and an unsupported action are refused with clear messages. A failed row being rerun successfully is not tested; no multi-select | Test the success path; add multi-select |
+| S43 | Rerun selected eligible items | `api/runs/[id]/items`, `retryItems`, run page checkboxes | PARTIAL | `e2e.test.ts`: refusal rules for one row and for a picked set (blocked, unknown, empty list), each with a reason. A failed row being rerun to success is not tested, so "works" is not claimed | Test the success path |
 | S44 | Exportable results | `csv.ts`, runs export | VERIFIED | `unit`: quotes values; `hostile`: formulas kept as text | — |
 | S45 | Deterministic templating; AI text visible for review | `template.ts` | VERIFIED | `unit` | — |
 | S46 | Real email adapter, documented setup, marked unconfigured until set up | `email/*`, `settings/` | UNVERIFIED | `email.test.ts` against a local test server only | BLOCKED on a real provider |
@@ -202,7 +202,7 @@ All rows below are tested in a real browser against a small local test page (`te
 | Windows opened by scripts (`window.open`) | VERIFIED as blocked | Closed; step fails with `popup-closed`. Multi-tab workflows are NOT supported |
 | Frames (iframes) from the same site | VERIFIED | `engine.test.ts`: a button inside a same-site frame is found and clicked |
 | Frames from another site | VERIFIED as refused | Never searched or clicked (embedded payment forms, ads); reported as not found |
-| Drag and drop | MISSING | No step type |
+| Drag and drop | VERIFIED (HTML5 drag and drop) | New `drag` step: `engine.test.ts` drags a card onto an area in a real browser; missing item or area is reported, not guessed; shared workflows with a drag step always ask first (`hostile.test.ts`); the editor can add one and it asks for approval by default (`ui.test.ts`). It cannot be recorded while teaching. Pages that use custom mouse-based drag libraries may not respond |
 | Structured extraction (tables, lists) | VERIFIED | `extract` on a table returns rows keyed by heading (at most 200), on a list returns items; anything else returns text. Tested on a simple table only: merged cells and nested tables are not handled |
 | Captcha and "are you a human" pages | VERIFIED (detection) | `engine.test.ts`: a step that cannot continue behind a captcha frame or "verify you are human" text fails as `human-check` with plain wording and, like a changed page, pauses for you. Dohoro never tries to solve one. Detection is by well-known names and phrases, so an unusual challenge shows as a missing control |
 | Download size and type limits | PARTIAL | See Z12 |

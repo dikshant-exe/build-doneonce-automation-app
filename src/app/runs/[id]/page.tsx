@@ -111,6 +111,20 @@ export default function CockpitPage({ params }: { params: Promise<{ id: string }
     await load();
   };
 
+  const [picked, setPicked] = useState<string[]>([]);
+  const retryPicked = async () => {
+    const res = await fetch(`/api/runs/${id}/items`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ itemIds: picked }),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) setError(d.error ?? "Rerun failed");
+    else if (d.skipped?.length) setError(`${d.rerun.length} row(s) rerun. Left alone: ${d.skipped.map((x: { reason: string }) => x.reason).join(" ")}`);
+    setPicked([]);
+    await load();
+  };
+
   const retryItem = async (itemId: string) => {
     const res = await fetch(`/api/runs/${id}/items/${itemId}`, {
       method: "POST",
@@ -256,7 +270,16 @@ export default function CockpitPage({ params }: { params: Promise<{ id: string }
                   <th className="px-4 py-2">Status</th>
                   <th className="px-4 py-2">Recipient</th>
                   <th className="px-4 py-2">Explanation</th>
-                  <th className="px-4 py-2" />
+                  <th className="px-4 py-2 text-right">
+                    <button
+                      type="button"
+                      disabled={picked.length === 0}
+                      onClick={() => void retryPicked()}
+                      className="rounded border border-[var(--line)] bg-white px-2 py-1 text-xs font-semibold hover:bg-stone-50 disabled:opacity-40"
+                    >
+                      Rerun selected{picked.length ? ` (${picked.length})` : ""}
+                    </button>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -266,7 +289,19 @@ export default function CockpitPage({ params }: { params: Promise<{ id: string }
                     className={`cursor-pointer border-t border-[var(--line)] ${activeItem?.id === i.id ? "bg-amber-50/60" : "bg-white hover:bg-stone-50"}`}
                     onClick={() => setSelectedItem(i.id)}
                   >
-                    <td className="px-4 py-2.5 tabular-nums">{i.rowIndex + 2}</td>
+                    <td className="px-4 py-2.5 tabular-nums">
+                      {["failed", "interrupted", "awaiting-review", "cancelled"].includes(i.status) && (
+                        <input
+                          type="checkbox"
+                          aria-label={`Select row ${i.rowIndex + 2} to rerun`}
+                          className="mr-2 align-middle"
+                          checked={picked.includes(i.id)}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={(e) => setPicked(e.target.checked ? [...picked, i.id] : picked.filter((x) => x !== i.id))}
+                        />
+                      )}
+                      {i.rowIndex + 2}
+                    </td>
                     <td className="px-4 py-2.5 text-xs font-medium">{i.rowKey}</td>
                     <td className="px-4 py-2.5"><StatusChip status={i.status} /></td>
                     <td className="px-4 py-2.5 font-mono text-xs">{(i.output?.to as string) ?? i.input.recipient ?? "—"}</td>

@@ -5,7 +5,7 @@ import { createReview, hashContent, listReviews } from "@/lib/store";
 function describeAction(step: WorkflowStep, spec: WorkflowSpec, inputs: Record<string, unknown>, url: string, target: string) {
   const fields = spec.inputs.map((i) => `${i.label}: ${String(inputs[i.id] ?? "")}`).join("\n");
   const fixed = step.bindings.map((b) => b.value).filter(Boolean).join(", ");
-  const verb = step.kind === "upload" ? "Upload a file to" : step.kind === "press" ? "Press Enter in" : step.kind === "select" ? "Choose in" : "Click";
+  const verb = step.kind === "upload" ? "Upload a file to" : step.kind === "press" ? "Press Enter in" : step.kind === "select" ? "Choose in" : step.kind === "drag" ? "Drag" : "Click";
   const action = `${verb}: ${target}${fixed ? `\nValue: ${fixed}` : ""}`;
   return { stepId: step.id, subject: step.label, body: `On ${new URL(url).origin}\n${action}\n\n${fields || "No values."}` };
 }

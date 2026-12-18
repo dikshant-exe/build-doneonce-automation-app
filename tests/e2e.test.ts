@@ -200,6 +200,13 @@ describe("flagship local demonstration", { timeout: 300_000 }, () => {
     assert.equal((await retry("no-such-item")).status, 404);
     assert.equal((await api(`/api/runs/${runId}/items/${one.id}`, { method: "POST", body: JSON.stringify({ action: "delete" }) })).status, 400);
 
+    // Rerunning several rows at once: rows that cannot change are left alone, each with a reason.
+    const many = await api(`/api/runs/${runId}/items`, { method: "POST", body: JSON.stringify({ itemIds: [one.id, "no-such-item"] }) });
+    assert.equal(many.status, 200, JSON.stringify(many.json));
+    assert.deepEqual(many.json.skipped.map((x: any) => x.id).sort(), [one.id, "no-such-item"].sort());
+    assert.match(many.json.skipped.find((x: any) => x.id === one.id).reason, /Blocked by its data/);
+    assert.equal((await api(`/api/runs/${runId}/items`, { method: "POST", body: JSON.stringify({ itemIds: [] }) })).status, 400);
+
     const mailbox = await api("/api/mailbox");
     const drafts = (mailbox.json.messages as any[]).filter((m) => m.direction === "draft" && !demoDrafts.has(m.id));
     assert.equal(drafts.length, 3, `expected 3 drafts, got ${drafts.length}: ${drafts.map((d) => d.to).join(", ")}`);

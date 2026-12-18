@@ -52,6 +52,16 @@ describe("hostile input", () => {
     assert.equal(res.status, 422);
   });
 
+  it("makes a shared drag step ask first, with no retries", () => {
+    const spec = shared("https://bank.example/", "https://bank.example", [
+      { id: "2", kind: "drag", label: "Move", locators: [{ strategy: "text", value: "Funds" }], dropTarget: [{ strategy: "text", value: "Outgoing" }], approval: false },
+    ]);
+    const out = hardenImported(spec as never, "3100");
+    assert.ok("spec" in out);
+    assert.equal(out.spec.steps[1]!.approval, true);
+    assert.equal(out.spec.steps[1]!.retries.max, 0);
+  });
+
   it("gates downloads and treats a local service that is not the sample as a real site", () => {
     const spec = shared("http://127.0.0.1:8080/admin", "http://127.0.0.1:8080", [
       { id: "2", kind: "download", label: "Get", locators: [{ strategy: "text", value: "Delete" }], approval: false },

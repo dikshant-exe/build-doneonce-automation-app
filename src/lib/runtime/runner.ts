@@ -695,7 +695,7 @@ export async function resumeRun(runId: string) {
   await startRun(runId);
 }
 
-export async function retryItem(runId: string, itemId: string) {
+async function resetItem(runId: string, itemId: string) {
   const rows = (await allSteps(runId)).filter((r) => r.batchItemId === itemId);
   for (const r of rows) {
     if (r.status === "failed" || r.status === "cancelled") { // never redo an "uncertain" write
@@ -703,9 +703,23 @@ export async function retryItem(runId: string, itemId: string) {
     }
   }
   await patchBatchItem(itemId, { status: "pending", error: null, finishedAt: null });
+}
+
+async function queueAndStart(runId: string) {
   const run = await getRun(runId);
   if (run && run.status !== "running") await patchRun(runId, { status: "queued", error: null });
   await startRun(runId);
+}
+
+export async function retryItem(runId: string, itemId: string) {
+  await resetItem(runId, itemId);
+  await queueAndStart(runId);
+}
+
+/** Rerun several rows in one go: all are reset first, then the run starts once. */
+export async function retryItems(runId: string, itemIds: string[]) {
+  for (const id of itemIds) await resetItem(runId, id);
+  await queueAndStart(runId);
 }
 
 export { executors as runExecutors };

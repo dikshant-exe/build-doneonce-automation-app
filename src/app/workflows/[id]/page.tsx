@@ -17,6 +17,7 @@ const KIND_TONE: Record<string, string> = {
   download: "bg-orange-50 text-orange-800",
   transform: "bg-stone-100 text-stone-700",
   template: "bg-stone-100 text-stone-700",
+  drag: "bg-rose-50 text-rose-800",
   draft: "bg-amber-50 text-amber-900",
   review: "bg-amber-50 text-amber-900",
 };
@@ -141,8 +142,14 @@ export default function StudioPage({ params }: { params: Promise<{ id: string }>
         evidence: { note: "Added manually by you. This action was not observed during teaching." },
         recovery: "pause-for-repair",
         excluded: false,
-        approval: false,
+        approval: kind === "drag",
       };
+      if (kind === "drag") {
+        added.dropTarget = [{ strategy: "text", value, weight: 70, rationale: "added manually" }];
+        added.bindings = [];
+        added.sideEffect = "external-write";
+        added.retries = { max: 0, backoffMs: 250, classify: "external-write" };
+      }
       // Insert after the selected step, but never after the draft or review.
       const at = s.steps.findIndex((x) => x.id === selected);
       const end = s.steps.findIndex((x) => x.kind === "draft" || x.kind === "review");
@@ -475,7 +482,7 @@ export default function StudioPage({ params }: { params: Promise<{ id: string }>
                   </label>
                 </div>
 
-                {(step.kind === "click" || step.kind === "press") && (
+                {(step.kind === "click" || step.kind === "press" || step.kind === "drag") && (
                   <label className="flex items-center gap-2 text-sm">
                     <input
                       type="checkbox"
@@ -587,21 +594,21 @@ export default function StudioPage({ params }: { params: Promise<{ id: string }>
   );
 }
 
-const MANUAL_KINDS = ["click", "navigate", "fill", "select", "wait", "extract"] as const;
+const MANUAL_KINDS = ["click", "navigate", "fill", "select", "wait", "extract", "drag"] as const;
 
 function AddStep({ onAdd }: { onAdd: (kind: WorkflowStep["kind"], target: string, value: string) => void }) {
   const [kind, setKind] = useState<(typeof MANUAL_KINDS)[number]>("click");
   const [target, setTarget] = useState("");
   const [value, setValue] = useState("");
-  const needsValue = kind === "fill" || kind === "select";
-  const hint = kind === "navigate" ? "Page address" : needsValue ? "Field label" : "Visible text";
+  const needsValue = kind === "fill" || kind === "select" || kind === "drag";
+  const hint = kind === "navigate" ? "Page address" : kind === "drag" ? "Text of the item to drag" : needsValue ? "Field label" : "Visible text";
 
   return (
     <form
       className="flex flex-wrap items-center gap-2 rounded-md border border-dashed border-[var(--line)] bg-white/70 p-3"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!target.trim()) return;
+        if (!target.trim() || (kind === "drag" && !value.trim())) return;
         onAdd(kind, target.trim(), value);
         setTarget("");
         setValue("");
@@ -615,9 +622,15 @@ function AddStep({ onAdd }: { onAdd: (kind: WorkflowStep["kind"], target: string
       </select>
       <input aria-label={hint} className={`${inputCls} !w-52 flex-1`} placeholder={hint} value={target} onChange={(e) => setTarget(e.target.value)} />
       {needsValue && (
-        <input aria-label="Value" className={`${inputCls} !w-44`} placeholder="Value or {{parameter}}" value={value} onChange={(e) => setValue(e.target.value)} />
+        <input
+          aria-label={kind === "drag" ? "Text of where to drop it" : "Value"}
+          className={`${inputCls} !w-44`}
+          placeholder={kind === "drag" ? "Text of the drop area" : "Value or {{parameter}}"}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+        />
       )}
-      <Btn type="submit" variant="ghost" disabled={!target.trim()}>Add</Btn>
+      <Btn type="submit" variant="ghost" disabled={!target.trim() || (kind === "drag" && !value.trim())}>Add</Btn>
     </form>
   );
 }

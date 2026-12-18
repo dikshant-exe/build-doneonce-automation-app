@@ -71,10 +71,13 @@ export const stepSchema = z.object({
     "review",
     "press",
     "upload",
+    "drag",
   ]),
   label: z.string().min(1),
   /** Candidate locators, ordered by weight. */
   locators: z.array(locatorSchema).default([]),
+  /** Only for a drag step: where to drop what the locators find. */
+  dropTarget: z.array(locatorSchema).optional(),
   bindings: z.array(bindingsSchema).default([]),
   timeoutMs: z.number().int().min(100).max(120_000).default(10_000),
   retries: retryPolicySchema.default({ max: 1, backoffMs: 250, classify: "read" }),

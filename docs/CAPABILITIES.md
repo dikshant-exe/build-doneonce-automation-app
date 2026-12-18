@@ -16,7 +16,7 @@
 | Late-loading pages, scrolling, alerts, confirm dialogs, new-tab links, script pop-ups | Works; tested in a real browser against a local test page | Confirm dialogs are cancelled and reported, never answered. Pop-ups are closed. One tab only |
 | Frames on the same site, tables and lists as data | Works; tested | Frames from other sites are never touched. Simple tables only (no merged cells), 200 rows at most |
 | Captcha detection | Works for common ones; tested | Dohoro stops and tells you; it never solves them |
-| Drag and drop | Not supported | Not offered as a step |
+| Drag and drop | Works for standard drag and drop; tested | Added by hand in the editor, not recorded. Always asks first by default. Some custom drag libraries may not respond |
 | Stops if a click leaves the allowed sites | Works; tested | Sign-in pages on another site must be added to the workflow's allowed sites |
 | Safety limits: emails per day, rows per file | Works; tested | One number for all providers. Edit in Settings |
 | Outside agents (MCP): own key per agent, own permissions, calls logged by name | Works; tested | Keys work for the agent endpoint only. Not tried with a real MCP client program |

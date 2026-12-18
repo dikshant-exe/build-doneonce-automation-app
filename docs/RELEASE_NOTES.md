@@ -1,3 +1,8 @@
+## New in 0.8.1
+
+- **Drag and drop:** a new step can drag an item onto a drop area. Add it in the editor; it asks for approval by default. It cannot be recorded yet.
+- **Rerun several rows at once:** tick rows on a run page and press "Rerun selected". Rows that would not change are left alone, with a reason.
+
 ## New in 0.8.0
 
 - **A key for each outside agent (Settings → Connected agents):** create a key per tool, choose what it may do, and remove it any time. A key is shown once and works only for the agent endpoint, never for the rest of Dohoro. The activity log names the agent.
