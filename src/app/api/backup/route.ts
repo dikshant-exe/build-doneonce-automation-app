@@ -27,7 +27,22 @@ export async function POST(req: Request) {
   const length = Number(req.headers.get("content-length") ?? 0);
   if (length > MAX) return jsonError("That file is too large to be a Dohoro backup.", 413);
   try {
-    const body = Buffer.from(await req.arrayBuffer());
+    // Read at most MAX bytes: the Content-Length header is not trusted.
+    const chunks: Buffer[] = [];
+    let total = 0;
+    const reader = req.body?.getReader();
+    if (!reader) return jsonError("No file was sent.", 400);
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.length;
+      if (total > MAX) {
+        await reader.cancel();
+        return jsonError("That file is too large to be a Dohoro backup.", 413);
+      }
+      chunks.push(Buffer.from(value));
+    }
+    const body = Buffer.concat(chunks);
     if (body.length > MAX) return jsonError("That file is too large to be a Dohoro backup.", 413);
     const found = await stageRestore(body);
     return NextResponse.json({ ok: true, ...found, restartNeeded: true, pending: restorePending() });

@@ -8,6 +8,8 @@ Baseline: `docs/MASTER_REQUIREMENTS_AUDIT.md`. Version 0.8.1.
 - Restart-recovery test, troubleshooting guide.
 - `npm run test:all`: every group 0 failures.
 
+- 0.8.2: fixes from an independent security review (see audit section G).
+
 ## Next, in priority order
 1. Browser engine: (Drag and drop done 0.8.1.) (Done 0.7.7: stop when a click leaves allowed sites. Done 0.7.6: same-site frames, tables and lists.) (Done in 0.7.2: late content, dialogs, popups, new-tab links, scrolling. See audit section F.)
 2. Batch: test the per-row Retry button; multi-select rows. (Done 0.7.3: row limit, daily email limit.)

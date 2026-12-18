@@ -10,7 +10,7 @@ import { migrate } from "drizzle-orm/libsql/migrator";
 import { proxy } from "../src/proxy";
 import { isDue } from "../src/lib/schedule";
 import { LEGAL_VERSION } from "../src/lib/legal";
-import { acceptTerms, publicSettings, readSettings, saveSettings, termsAccepted } from "../src/lib/settings";
+import { acceptTerms, publicSettings, readSettings, saveLimits, saveSettings, termsAccepted } from "../src/lib/settings";
 
 // The desktop app's rule: no token, nothing.
 describe("desktop access", () => {
@@ -122,6 +122,20 @@ describe("saved passwords", () => {
     assert.equal(publicSettings().smtp?.hasPassword, false);
     delete process.env.DONEONCE_KEY;
   });
+
+  it("are not wiped by an unrelated save while the key is missing or wrong", () => {
+    process.env.DONEONCE_DATA = mkdtempSync(join(tmpdir(), "vault-"));
+    process.env.DONEONCE_KEY = Buffer.alloc(32, 7).toString("base64");
+    saveSettings({ smtp });
+    delete process.env.DONEONCE_KEY;
+    acceptTerms();
+    saveLimits({ emailsPerDay: 50, maxRows: 100 });
+    process.env.DONEONCE_KEY = Buffer.alloc(32, 9).toString("base64");
+    saveLimits({ emailsPerDay: 60, maxRows: 100 });
+    process.env.DONEONCE_KEY = Buffer.alloc(32, 7).toString("base64");
+    assert.equal(readSettings().smtp?.password, "hunter2-secret");
+    delete process.env.DONEONCE_KEY;
+  });
 });
 
 describe("interrupted run", () => {
@@ -221,8 +235,22 @@ describe("website sign-ins on disk", () => {
     head.writeUInt32BE(3, 4);
     mkdirSync(join(dir, ".."), { recursive: true });
     writeFileSync(`${dir}.enc`, sealBytes(gzipSync(Buffer.concat([head, name, Buffer.from("bad")])))!);
-    assert.throws(() => unlockProfile(dir), /unsafe path/);
+    assert.equal(unlockProfile(dir), false, "a bad archive is refused");
     assert.equal(existsSync(join(dir, "..", "escaped.txt")), false);
+    assert.equal(existsSync(`${dir}.enc`), true, "the encrypted copy is kept");
+  });
+
+  it("a half-finished unlock never overrides the complete encrypted copy", async () => {
+    const dir = fresh();
+    const { mkdirSync, writeFileSync, readFileSync } = await import("node:fs");
+    const { lockProfile, unlockProfile } = await import("../src/lib/profile-vault");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "Cookies"), "real");
+    lockProfile(dir);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "Partial"), "left over from a crash during unlock");
+    assert.equal(unlockProfile(dir), true);
+    assert.equal(readFileSync(join(dir, "Cookies"), "utf8"), "real");
   });
 
   it("a real browser session is locked after it closes and still signed in after it reopens", async () => {

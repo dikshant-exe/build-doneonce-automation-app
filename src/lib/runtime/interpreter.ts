@@ -168,8 +168,7 @@ function scopes(page: Page): (Page | Frame)[] {
   } catch {
     return [page];
   }
-  const inside = page.frames().filter((f) => {
-    if (f === page.mainFrame()) return false;
+  const sameSite = (f: Frame): boolean => {
     const url = f.url();
     if (url.startsWith("about:")) return true; // inline and blank frames belong to their parent
     try {
@@ -177,6 +176,12 @@ function scopes(page: Page): (Page | Frame)[] {
     } catch {
       return false;
     }
+  };
+  // A frame counts only if it and every frame above it is from the same site.
+  const inside = page.frames().filter((f) => {
+    if (f === page.mainFrame()) return false;
+    for (let at: Frame | null = f; at && at !== page.mainFrame(); at = at.parentFrame()) if (!sameSite(at)) return false;
+    return true;
   });
   return [page, ...inside];
 }
@@ -420,9 +425,12 @@ async function runStep(step: WorkflowStep, ctx: ExecContext): Promise<ExecResult
   const events = watch(ctx.page);
   events.alerts.length = events.questions.length = events.popups.length = 0;
   let result: ExecResult;
+  // Never act on a page that is already somewhere this workflow does not allow.
+  if (step.kind !== "navigate") await assertStillOnAllowedSite(ctx);
   try {
     result = await runStepInner(step, ctx);
   } catch (err) {
+    if (!(err instanceof StepError && err.code === "left-allowed-site")) await assertStillOnAllowedSite(ctx);
     // A page that wants proof of being human is not a broken workflow. Say so.
     if (err instanceof StepError && (err.code === "locator-not-found" || err.code === "ambiguous-target") && (await humanCheckShown(ctx.page))) {
       throw new StepError({

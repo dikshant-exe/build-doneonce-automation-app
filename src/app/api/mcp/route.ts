@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createBatchItems, createRun, createStepRows, getRun, getSpec, listBatchItems, listReviews, listWorkflows } from "@/lib/store";
+import { createBatchItems, createRun, deleteRun, createStepRows, getRun, getSpec, listBatchItems, listReviews, listWorkflows } from "@/lib/store";
 import { controlRun } from "@/lib/runtime/runner";
 import { jsonError, messageOf, readJson } from "@/lib/api";
 import { parseCsv, preflight } from "@/lib/csv";
@@ -7,6 +7,7 @@ import { applyMapping, duplicateKeyFor, type MappingEntry } from "@/lib/prefligh
 import { ATTACHMENT_INDEX } from "@/lib/portal/data";
 import { validateRunInput } from "@/lib/validate";
 import { allowed, audit, recentAudit } from "@/lib/mcp-audit";
+import { limits } from "@/lib/settings";
 import { agentForToken, AGENT_PREFIX } from "@/lib/agents";
 
 export const dynamic = "force-dynamic";
@@ -83,6 +84,8 @@ async function callTool(name: string, args: Record<string, unknown>): Promise<un
       if (args.csv) {
         const parsed = parseCsv(String(args.csv));
         if (parsed.errors.length) throw new Error(`CSV invalid: ${parsed.errors[0]?.message}`);
+        const maxRows = limits().maxRows;
+        if (parsed.rows.length > maxRows) throw new Error(`That file has ${parsed.rows.length} rows. The limit is ${maxRows} at a time.`);
         const mapping = (args.mapping ?? {}) as Record<string, MappingEntry>;
         const { rows, columnMapping } = applyMapping(parsed.rows, mapping);
         const result = preflight({
@@ -106,6 +109,7 @@ async function callTool(name: string, args: Record<string, unknown>): Promise<un
           list.push({ code: issue.code, message: issue.message, hint: issue.hint });
           blocked.set(issue.rowIndex, list);
         }
+        try {
         await createBatchItems(
           run.id,
           parsed.rows.map((row, rowIndex) => {
@@ -117,6 +121,10 @@ async function callTool(name: string, args: Record<string, unknown>): Promise<un
             return { rowIndex, rowKey: eligible?.rowKey ?? "", input: eligible?.input ?? {}, status: "pending", error: null };
           }),
         );
+        } catch (err) {
+          await deleteRun(run.id).catch(() => {}); // no half-made run is left behind
+          throw err;
+        }
         return {
           runId: run.id,
           status: "queued",
@@ -204,7 +212,7 @@ export async function POST(req: Request) {
 
   try {
     if (rpc.method === "initialize") {
-      return respond({ protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "doneonce", version: "0.8.1" } });
+      return respond({ protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "doneonce", version: "0.8.2" } });
     }
     if (rpc.method === "notifications/initialized") return respond({});
     if (rpc.method === "tools/list") return respond({ tools: TOOLS.filter((t) => allowed(t.name, agent)) });

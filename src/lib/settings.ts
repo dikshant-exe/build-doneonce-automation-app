@@ -117,14 +117,31 @@ export function saveSettings(input: { smtp?: unknown; ai?: unknown }) {
   writeSettings(next);
 }
 
+/** What is on disk right now, with secrets still locked. Null if there is no readable file. */
+function rawStored(): Settings | null {
+  try {
+    return Settings.parse(JSON.parse(readFileSync(file(), "utf8")));
+  } catch {
+    return null;
+  }
+}
+
 export function writeSettings(next: Settings) {
+  // A secret that could not be unlocked here (key missing or changed) reads as "". Writing
+  // that back would destroy it for good, so while the account is unchanged keep the stored lock.
+  const raw = rawStored();
+  const keepSmtp = !next.smtp?.password && raw?.smtp?.password && isSealed(raw.smtp.password) && raw.smtp.host === next.smtp?.host && raw.smtp.user === next.smtp?.user;
+  const keepAi = !next.ai?.apiKey && raw?.ai?.apiKey && isSealed(raw.ai.apiKey) && raw.ai.baseUrl === next.ai?.baseUrl;
   const locked: Settings = {
     ...next,
-    ...(next.smtp ? { smtp: { ...next.smtp, password: seal(next.smtp.password) } } : {}),
-    ...(next.ai ? { ai: { ...next.ai, apiKey: seal(next.ai.apiKey) } } : {}),
+    ...(next.smtp ? { smtp: { ...next.smtp, password: keepSmtp ? raw!.smtp!.password : seal(next.smtp.password) } } : {}),
+    ...(next.ai ? { ai: { ...next.ai, apiKey: keepAi ? raw!.ai!.apiKey : seal(next.ai.apiKey) } } : {}),
   };
-  writeFileSync(file(), JSON.stringify(locked, null, 2), { mode: 0o600 });
-  chmodSync(file(), 0o600);
+  // Write a new file and swap it in, so a crash cannot leave half a settings file.
+  const tmp = `${file()}.tmp`;
+  writeFileSync(tmp, JSON.stringify(locked, null, 2), { mode: 0o600 });
+  chmodSync(tmp, 0o600);
+  renameSync(tmp, file());
 }
 
 export const termsAccepted = () => Boolean(process.env.DONEONCE_ACCEPTED) || readSettings().acceptedTerms?.version === LEGAL_VERSION;

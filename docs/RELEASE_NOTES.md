@@ -1,3 +1,17 @@
+## New in 0.8.2
+
+Fixes from an independent security review of the code.
+
+- **Saved passwords can no longer be lost:** if the secure key was unavailable, an unrelated save (accepting terms, changing a limit, adding an agent key) could erase the saved mail password or AI key. Locked secrets are now kept as they are, and settings are written safely (new file, then swapped in).
+- **A restored backup arrives with nothing approved:** workflow reviews, approved emails and review items go back to "needs review", an email that was mid-send is marked uncertain, and a backup whose database contains triggers or views is refused. A bad upload no longer destroys an earlier good one, and the upload size is enforced while reading.
+- **Checks before every step:** Dohoro confirms the page is still on an allowed site before it acts, and after a failure. Frames only count when every frame above them is from the same site.
+- **More file types blocked from download** (shortcuts, disk images, scripts, help files), including names with trailing dots or spaces.
+- **Activity log:** entries are length-limited, and one damaged line no longer hides the rest.
+- **Agent batches:** the row limit now applies to runs prepared by an outside agent too, and a failed preparation leaves no half-made run.
+- **Sign-in storage:** the encrypted copy is read back and checked before the plain folder is removed, and a half-finished unlock can never replace the complete encrypted copy.
+
+Known limits: the download size cap is checked after the browser has saved the file; an agent with "read" permission can read the outputs of any run.
+
 ## New in 0.8.1
 
 - **Drag and drop:** a new step can drag an item onto a drop area. Add it in the editor; it asks for approval by default. It cannot be recorded yet.

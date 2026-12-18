@@ -70,6 +70,7 @@ describe("downloads", () => {
   it("recognises risky names", () => {
     assert.ok(blockedDownload("setup.MSI"));
     assert.ok(blockedDownload("a.sh"));
+    for (const n of ["x.url", "x.iso", "tool.py", "setup.exe.", "setup.exe . ", "x.jnlp"]) assert.ok(blockedDownload(n), n);
     assert.equal(blockedDownload("invoice.pdf"), null);
     assert.equal(blockedDownload("data.csv"), null);
   });

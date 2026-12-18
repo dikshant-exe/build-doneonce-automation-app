@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { timingSafeEqual } from "node:crypto";
 
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
@@ -46,7 +47,9 @@ export function proxy(req: NextRequest) {
   // The desktop app: nothing is readable or writable without its own token, so
   // other accounts and programs on this computer cannot use your data.
   const token = process.env.DONEONCE_TOKEN;
-  const authorised = Boolean(token) && req.headers.get("authorization") === `Bearer ${token}`;
+  const sent = req.headers.get("authorization") ?? "";
+  const wanted = `Bearer ${token ?? ""}`;
+  const authorised = Boolean(token) && sent.length === wanted.length && timingSafeEqual(Buffer.from(sent), Buffer.from(wanted));
   const origin = req.headers.get("origin");
   if (req.method === "POST" && tooMany(pathname)) {
     return NextResponse.json({ error: "Too many requests. Wait a minute and try again." }, { status: 429, headers: { "Retry-After": "60" } });

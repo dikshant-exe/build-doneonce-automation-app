@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { createClient } from "@libsql/client";
@@ -57,7 +57,7 @@ function parse(blob: Buffer): Entry[] {
   if (blob.length < 8 || !blob.subarray(0, MAGIC.length).equals(MAGIC)) throw new Error("That is not a Dohoro backup file.");
   let raw: Buffer;
   try {
-    raw = gunzipSync(blob.subarray(MAGIC.length), { maxOutputLength: MAX_BYTES * 2 });
+    raw = gunzipSync(blob.subarray(MAGIC.length), { maxOutputLength: MAX_BYTES + 1024 * 1024 });
   } catch {
     throw new Error("That backup file is damaged.");
   }
@@ -73,17 +73,22 @@ function parse(blob: Buffer): Entry[] {
     at += 8 + nameLen + dataLen;
   }
   for (const e of entries) {
-    const ok = e.name === "db" || (e.name.startsWith("files/") && e.name.slice(6) === basename(e.name.slice(6)) && !e.name.slice(6).startsWith("."));
+    const ok = e.name === "db" || (e.name.startsWith("files/") && e.name.length > 6 && e.name.slice(6) === basename(e.name.slice(6)) && !e.name.slice(6).startsWith(".") && !/[\\/\0]/.test(e.name.slice(6)));
     if (!ok) throw new Error("That backup file contains something unexpected, so it was not used.");
   }
   if (entries.filter((e) => e.name === "db").length !== 1) throw new Error("That backup file has no database.");
   return entries;
 }
 
-/** Checks the backup and sets it aside. Nothing changes until Dohoro restarts. */
+/**
+ * Checks the backup and sets it aside. Nothing changes until Dohoro restarts.
+ * A backup is untrusted input: it is checked like an imported package, and nothing in it
+ * arrives already approved. Everything must be reviewed again here.
+ */
 export async function stageRestore(blob: Buffer): Promise<{ workflows: number; files: number }> {
   const entries = parse(blob);
-  const dir = pending();
+  const finalDir = pending();
+  const dir = `${finalDir}.new`;
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(join(dir, "files"), { recursive: true });
   const dbPath = join(dir, "doneonce.db");
@@ -93,17 +98,41 @@ export async function stageRestore(blob: Buffer): Promise<{ workflows: number; f
   try {
     const check = await client.execute("PRAGMA integrity_check");
     if (String(check.rows[0]?.[0]) !== "ok") throw new Error("integrity");
+    // A real Dohoro database has tables and indexes only. Triggers and views could run code on our data.
+    const extra = await client.execute("SELECT name FROM sqlite_master WHERE type IN ('trigger','view') LIMIT 1");
+    if (extra.rows.length) throw new Error("unexpected");
     workflows = Number((await client.execute("SELECT count(*) AS n FROM workflows")).rows[0]?.[0] ?? 0);
+    // Nothing approved travels with a backup.
+    const versions = await client.execute("SELECT id, spec FROM workflow_versions");
+    for (const row of versions.rows) {
+      let spec: { provenance?: { reviewedAt?: unknown } };
+      try {
+        spec = JSON.parse(String(row[1]));
+      } catch {
+        throw new Error("spec");
+      }
+      if (spec && typeof spec === "object" && spec.provenance && typeof spec.provenance === "object") {
+        delete spec.provenance.reviewedAt;
+        await client.execute({ sql: "UPDATE workflow_versions SET spec = ? WHERE id = ?", args: [JSON.stringify(spec), row[0] as string] });
+      }
+    }
+    await client.execute("UPDATE review_items SET status = 'pending', approved_hash = NULL, decided_at = NULL WHERE status = 'approved'");
+    await client.execute("UPDATE outbox SET status = 'draft', approved_hash = NULL WHERE status = 'approved'");
+    // A send that was in progress has an unknown outcome. It must never be sent again silently.
+    await client.execute("UPDATE outbox SET status = 'uncertain' WHERE status = 'sending'");
   } catch {
+    client.close();
     rmSync(dir, { recursive: true, force: true });
     throw new Error("The database inside that backup is damaged or is not from Dohoro, so it was not used.");
-  } finally {
-    client.close();
   }
+  client.close();
   let files = 0;
   for (const e of entries.filter((x) => x.name.startsWith("files/"))) {
     writeFileSync(join(dir, "files", e.name.slice(6)), e.data);
     files++;
   }
+  // Only now replace any earlier staged restore, so a bad upload never destroys a good one.
+  rmSync(finalDir, { recursive: true, force: true });
+  renameSync(dir, finalDir);
   return { workflows, files };
 }

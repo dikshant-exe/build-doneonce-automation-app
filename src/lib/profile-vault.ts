@@ -16,7 +16,8 @@ import { logError } from "@/lib/log";
  * on a computer where no key is available (then nothing is encrypted and the
  * Settings page says so).
  */
-const SKIP = new Set(["Cache", "Code Cache", "GPUCache", "GrShaderCache", "ShaderCache", "DawnCache", "Crashpad", "component_crx_cache", "CacheStorage", "BrowserMetrics"]);
+const SKIP = new Set(["Cache", "Code Cache", "GPUCache", "GrShaderCache", "ShaderCache", "DawnCache", "Crashpad", "component_crx_cache", "CacheStorage", "BrowserMetrics", ".dohoro-unlocked"]);
+const MARK = ".dohoro-unlocked";
 const MAX_BYTES = 300 * 1024 * 1024;
 
 const sealedFile = (profile: string) => `${profile}.enc`;
@@ -78,15 +79,26 @@ const hasFiles = (dir: string) => existsSync(dir) && readdirSync(dir).length > 0
 export function unlockProfile(profile: string): boolean {
   const file = sealedFile(profile);
   if (!existsSync(file)) return true;
-  // A plain folder that survived a crash is newer than the encrypted copy. Keep it; it is sealed on close.
-  if (hasFiles(profile)) return true;
+  // A folder that was fully unlocked and then survived a crash is newer than the encrypted copy.
+  // Keep it; it is sealed on close. A folder without the mark is a half-finished unlock: start over.
+  if (hasFiles(profile)) {
+    if (existsSync(join(profile, MARK))) return true;
+    rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+  }
   const plain = openBytes(readFileSync(file));
   if (!plain) {
     logError("profile", "Could not unlock saved website sign-ins (key missing or changed). Starting with none.");
     renameSync(file, `${file}.unreadable`);
     return false;
   }
-  unpack(plain, profile);
+  try {
+    unpack(plain, profile);
+    writeFileSync(join(profile, MARK), "");
+  } catch (err) {
+    logError("profile", `Could not unpack saved website sign-ins: ${(err as Error).message}. The encrypted copy was kept.`);
+    rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+    return false;
+  }
   return true;
 }
 
@@ -98,7 +110,12 @@ export function lockProfile(profile: string): "locked" | "no-key" | "empty" | "t
     const sealed = sealBytes(pack(profile));
     if (!sealed) return "no-key";
     const file = sealedFile(profile);
+    // Prove the encrypted copy can be read back before the plain one is deleted.
+    const back = openBytes(sealed);
+    if (!back) throw new Error("could not verify the encrypted copy");
+    gunzipSync(back);
     writeFileSync(`${file}.tmp`, sealed);
+    if (!readFileSync(`${file}.tmp`).equals(sealed)) throw new Error("could not verify the encrypted copy on disk");
     renameSync(`${file}.tmp`, file);
     rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
     return "locked";

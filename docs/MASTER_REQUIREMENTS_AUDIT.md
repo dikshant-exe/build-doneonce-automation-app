@@ -211,3 +211,8 @@ All rows below are tested in a real browser against a small local test page (`te
 ## Summary
 
 Counts across the matrix tables (A to D): about 60 verified, 22 unverified, 13 partial, 3 missing or blocked on the owner, and 2 not available because the prompts were cut off. The biggest real gaps: website sign-ins are not encrypted (Z3), nothing has run against a real mail, AI or public website (U1 to U3), and several screens are implemented but have no test asserting their behaviour (S1 to S3, S5 to S7, S10, S13, S16, S20, S24, S50).
+
+## G. Independent security review (0.8.2)
+
+A separate reviewer read the code and reported 12 findings. Fixed and tested in 0.8.2: secrets wiped by unrelated saves (`strict.test.ts`), restore approvals / triggers / staging safety / body size (`backup.test.ts`), origin check before each step and nested frames, blocked download names (`downloads.test.ts`), audit-log caps, MCP row limit and orphan runs, sign-in vault verify and half-unlock (`strict.test.ts`), constant-time owner token compare, vault iv/tag length check. Not fixed: size cap applies after download; read scope can read every run's outputs (needs an agent id on runs); no per-agent rate limit; the origin check is not a network-level block (a page can still make requests while a step runs).
+

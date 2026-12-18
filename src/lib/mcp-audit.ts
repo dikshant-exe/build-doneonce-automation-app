@@ -41,7 +41,10 @@ export function audit(entry: Omit<AuditEntry, "at">) {
     } catch {
       /* no log yet */
     }
-    appendFileSync(file(), `${JSON.stringify({ at: new Date().toISOString(), ...entry })}\n`);
+    // Agent-chosen text is capped, so one call cannot flood or smuggle content into the log.
+    const cut = (t: string) => t.replace(/[^\w .:@/-]/g, "?").slice(0, 40);
+    const safe = { ...entry, tool: cut(entry.tool), args: entry.args.slice(0, 20).map(cut), ...(entry.target ? { target: cut(entry.target) } : {}) };
+    appendFileSync(file(), `${JSON.stringify({ at: new Date().toISOString(), ...safe })}\n`);
   } catch {
     /* the audit must never break a call */
   }
@@ -49,7 +52,16 @@ export function audit(entry: Omit<AuditEntry, "at">) {
 
 export function recentAudit(limit = 50): AuditEntry[] {
   try {
-    return readFileSync(file(), "utf8").trim().split("\n").filter(Boolean).slice(-limit).reverse().map((l) => JSON.parse(l) as AuditEntry);
+    const out: AuditEntry[] = [];
+    for (const l of readFileSync(file(), "utf8").trim().split("\n").filter(Boolean).slice(-limit * 2).reverse()) {
+      try {
+        out.push(JSON.parse(l) as AuditEntry); // a damaged line is skipped, not fatal
+      } catch {
+        /* skip */
+      }
+      if (out.length >= limit) break;
+    }
+    return out;
   } catch {
     return [];
   }

@@ -44,6 +44,7 @@ export function open(text: string): string {
   if (!k) return "";
   try {
     const [iv, tag, body] = text.slice(PREFIX.length).split(".").map((p) => Buffer.from(p, "base64"));
+    if (iv?.length !== 12 || tag?.length !== 16 || !body) return "";
     const decipher = createDecipheriv("aes-256-gcm", k, iv!);
     decipher.setAuthTag(tag!);
     return Buffer.concat([decipher.update(body!), decipher.final()]).toString("utf8");

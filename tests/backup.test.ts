@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
@@ -25,6 +25,38 @@ const names = async (file: string) => {
 };
 
 describe("backup and restore", () => {
+  it("never carries approvals, and refuses a database with triggers", async () => {
+    const { db } = await import("../src/db");
+    const { migrate } = await import("drizzle-orm/libsql/migrator");
+    await migrate(db, { migrationsFolder: "drizzle" });
+    const { createWorkflowFromSpec, getWorkflow } = await import("../src/lib/store");
+    const { validateSpec } = await import("../src/lib/workflow/schema");
+    const { createBackup, stageRestore } = await import("../src/lib/backup");
+    const { restorePending, pendingDir } = await import("../src/lib/restore");
+    const { sql } = await import("drizzle-orm");
+    const c = validateSpec(spec("Approved one"));
+    if (!c.ok) throw new Error("spec");
+    const wf = await createWorkflowFromSpec({ ...c.spec, provenance: { ...c.spec.provenance, reviewedAt: new Date().toISOString() } }, { note: "t" });
+    assert.ok(wf);
+    const good = await createBackup();
+    await stageRestore(good);
+    const c2 = createClient({ url: `file:${join(pendingDir(), "doneonce.db")}` });
+    const rows = (await c2.execute("SELECT spec FROM workflow_versions")).rows;
+    c2.close();
+    assert.ok(rows.length > 0);
+    for (const r of rows) assert.equal(JSON.parse(String(r[0])).provenance?.reviewedAt, undefined, "approval removed");
+
+    // A backup whose database carries a trigger is refused, and the good staged restore survives.
+    await db.run(sql.raw("CREATE TRIGGER evil AFTER INSERT ON workflows BEGIN SELECT 1; END"));
+    const bad = await createBackup();
+    await db.run(sql.raw("DROP TRIGGER evil"));
+    await assert.rejects(stageRestore(bad), /not from Dohoro/);
+    assert.equal(restorePending(), true, "an earlier good restore is not destroyed by a bad upload");
+    rmSync(pendingDir(), { recursive: true, force: true });
+    await db.run(sql.raw("DELETE FROM workflows"));
+    void getWorkflow;
+  });
+
   it("backs up work and files, and restores them at the next start, keeping a copy of what was there", async () => {
     const { db } = await import("../src/db");
     const { migrate } = await import("drizzle-orm/libsql/migrator");
