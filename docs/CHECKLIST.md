@@ -14,5 +14,6 @@
 - [x] Repeat on a schedule, erase my data, terms and privacy
 - [ ] Tested against a real mail provider, a real AI provider and a public website
 - [x] Email password and AI key encrypted with the operating system's secure store (desktop app; not yet tested on real Windows or Mac)
-- [ ] Encrypting the browser profile's website sign-ins
+- [x] Website sign-ins encrypted while the browser is closed (plain on disk while it is open, and after a crash until the next start)
+- [x] Backup and restore, agent keys with permissions and an activity log, daily email and row limits, accessibility scan, checksums and a software bill of materials on every release
 - [ ] Signed installers and automatic updates

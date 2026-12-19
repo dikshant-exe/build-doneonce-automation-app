@@ -70,7 +70,7 @@ Two example packages you can import are in [`examples/`](examples).
   Website sign-ins are encrypted the same way while the Dohoro browser is closed. While it is open, or after a crash until the next start, they are ordinary browser files. Without a secure store they are never encrypted.
 - Downloads by a workflow are capped (50 MB, `DONEONCE_MAX_DOWNLOAD_MB`) and program files such as .exe, .msi and .sh are never saved.
 
-Details: [docs/CAPABILITIES.md](docs/CAPABILITIES.md). Honest status of every requirement: [docs/MASTER_REQUIREMENTS_AUDIT.md](docs/MASTER_REQUIREMENTS_AUDIT.md). Problems: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+Details: [docs/CAPABILITIES.md](docs/CAPABILITIES.md). Honest status of every requirement: [docs/MASTER_REQUIREMENTS_AUDIT.md](docs/MASTER_REQUIREMENTS_AUDIT.md). Problems: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md). Steps only the owner can do: [docs/LAUNCH_CHECKLIST.md](docs/LAUNCH_CHECKLIST.md).
 
 ## Run from the code
 

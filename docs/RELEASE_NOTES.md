@@ -1,3 +1,7 @@
+## New in 0.8.6
+
+- Documentation only: a launch checklist of the steps only the owner can do, and an up-to-date feature checklist. It also records that the legal pages still have no contact method, which the owner must add.
+
 ## New in 0.8.5
 
 - More testing only: a row that failed is now tested end to end, rerun by itself, and shown to succeed.
