@@ -1,3 +1,7 @@
+## New in 0.8.5
+
+- More testing only: a row that failed is now tested end to end, rerun by itself, and shown to succeed.
+
 ## New in 0.8.4
 
 - **An agent sees only its own runs:** runs prepared through an agent key are tagged with that agent. An agent key can read the status, outputs and cancel only runs it prepared, never yours or another agent's. Your own access sees everything. Runs made before this update belong to no agent, so agent keys cannot see them.

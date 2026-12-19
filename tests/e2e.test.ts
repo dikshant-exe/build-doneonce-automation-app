@@ -289,6 +289,33 @@ describe("flagship local demonstration", { timeout: 300_000 }, () => {
     assert.equal(await same(), beforeCount + 1, "exactly one draft was added by the ambiguous write");
   });
 
+  it("a row that failed is rerun on its own and succeeds once the cause is gone", async () => {
+    const csv = SAMPLE_CSV.trim().split("\n").slice(0, 2).join("\n") + "\n"; // the header and the first, valid client
+    const pre = await api("/api/preflight", { method: "POST", body: JSON.stringify({ workflowId, csv }) });
+    const created = await api("/api/runs", {
+      method: "POST",
+      body: JSON.stringify({ workflowId, mode: "batch", csv, csvName: "retry.csv", mapping: pre.json.mapping, simulate: "changed", start: true }),
+    });
+    assert.equal(created.status, 200, JSON.stringify(created.json));
+    const id = created.json.runId as string;
+    const failed = await waitForRun(id, (st) => ["paused", "failed", "needs-attention", "awaiting-review", "completed"].includes(st), 180_000);
+    const item = (failed.items as any[])[0];
+    assert.ok(["failed", "paused", "interrupted"].includes(item.status), `the row should not have succeeded, got ${item.status}`);
+
+    // The page problem goes away (the harness flag is cleared), and only this row is run again.
+    const { createClient } = await import("@libsql/client");
+    const dbFile = process.env.DONEONCE_DB ?? `${process.env.DONEONCE_DATA}/doneonce.db`;
+    const client = createClient({ url: `file:${dbFile}` });
+    await client.execute({ sql: "UPDATE runs SET input = '{}' WHERE id = ?", args: [id] });
+    client.close();
+    const again = await api(`/api/runs/${id}/items/${item.id}`, { method: "POST", body: JSON.stringify({ action: "retry" }) });
+    assert.equal(again.status, 200, JSON.stringify(again.json));
+    const done = await waitForRun(id, (st) => ["awaiting-review", "completed", "needs-attention", "failed", "paused"].includes(st), 180_000);
+    const after = (done.items as any[])[0];
+    assert.ok(done.run.status !== "paused", `rerun paused: ${JSON.stringify(done.run.error)} item ${JSON.stringify(after)}`);
+    assert.ok(["awaiting-review", "completed"].includes(after.status), `the rerun row should succeed, got ${after.status}: ${JSON.stringify(after.error)}`);
+  });
+
   it("pauses on a changed page element and resumes without replaying completed steps", async () => {
     const before = await api(`/api/workflows/${workflowId}`);
     const versionBefore = before.json.workflow.currentVersion;
@@ -374,4 +401,5 @@ describe("flagship local demonstration", { timeout: 300_000 }, () => {
     assert.equal((await post({ origin: "https://evil.example" })).status, 403);
     assert.equal((await post({ origin: "http://localhost:9999" })).status, 403);
   });
+
 });

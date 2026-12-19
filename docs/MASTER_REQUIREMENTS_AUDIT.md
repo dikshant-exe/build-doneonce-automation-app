@@ -72,7 +72,7 @@ At v0.7.0 `npm run test:all` ran type check, lint, unit tests, a production buil
 | S40 | Retry classes; uncertain after possible external effect; no rerun of completed actions | `runner.ts` | VERIFIED | `e2e` 7, 8, 9 | — |
 | S41 | Repair suggestion with confirmation; repaired workflows versioned | `runner.ts`, `store.ts` | UNVERIFIED | Repair is exercised; the new-version step is not asserted | Test |
 | S42 | Batch: preflight, duplicate key, conservative concurrency, per-item status, cancel between steps | `runner.ts` | VERIFIED | `e2e` 4, 5 (one row at a time) | — |
-| S43 | Rerun selected eligible items | `api/runs/[id]/items`, `retryItems`, run page checkboxes | PARTIAL | `e2e.test.ts`: refusal rules for one row and for a picked set (blocked, unknown, empty list), each with a reason. A failed row being rerun to success is not tested, so "works" is not claimed | Test the success path |
+| S43 | Rerun selected eligible items | `api/runs/[id]/items`, `retryItems`, run page checkboxes | VERIFIED | `e2e.test.ts`: refusal rules for one row and a picked set, and a row that really failed (page changed) is rerun alone after the cause is removed and then succeeds. The cause is removed by editing the stored run input, which stands in for "the page problem went away" | None |
 | S44 | Exportable results | `csv.ts`, runs export | VERIFIED | `unit`: quotes values; `hostile`: formulas kept as text | — |
 | S45 | Deterministic templating; AI text visible for review | `template.ts` | VERIFIED | `unit` | — |
 | S46 | Real email adapter, documented setup, marked unconfigured until set up | `email/*`, `settings/` | UNVERIFIED | `email.test.ts` against a local test server only | BLOCKED on a real provider |
