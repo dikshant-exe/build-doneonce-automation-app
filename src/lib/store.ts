@@ -178,6 +178,7 @@ export async function createRun(input: {
   input?: Record<string, unknown>;
   csvName?: string;
   source?: "app" | "mcp" | "schedule";
+  agentId?: string;
   status?: string;
 }) {
   const [run] = await db.insert(runs).values({ ...input, source: input.source ?? "app" }).returning();

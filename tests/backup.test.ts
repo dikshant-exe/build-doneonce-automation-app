@@ -134,7 +134,9 @@ describe("backup and restore", () => {
     const idx = (await c.execute("SELECT name FROM sqlite_master WHERE type='index' AND sql IS NOT NULL AND name NOT LIKE 'sqlite_%' AND name IN (SELECT name FROM sqlite_master WHERE sql LIKE 'CREATE INDEX%')")).rows.map((r) => String(r[0]));
     assert.ok(idx.length >= 5, "the current version has indexes"); assert.equal(idx.length, 11);
     for (const name of idx) await c.execute(`DROP INDEX "${name}"`);
-    await c.execute("DELETE FROM __drizzle_migrations WHERE rowid = (SELECT max(rowid) FROM __drizzle_migrations)");
+    // Forget the last two migrations (the indexes, then the agent column) so they have to be applied again.
+    await c.execute('ALTER TABLE runs DROP COLUMN agent_id');
+    await c.execute("DELETE FROM __drizzle_migrations WHERE rowid IN (SELECT rowid FROM __drizzle_migrations ORDER BY rowid DESC LIMIT 2)");
     c.close();
 
     const entry = (name: string, data: Buffer) => {

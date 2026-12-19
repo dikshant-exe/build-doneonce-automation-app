@@ -52,6 +52,7 @@ export const runs = sqliteTable("runs", {
   status: text("status").notNull().default("queued"),
   // queued | preflight-blocked | running | paused | awaiting-review | completed | failed | cancelled | interrupted
   source: text("source").notNull().default("app"), // app | mcp
+  agentId: text("agent_id"), // the outside agent that prepared it, if any
   input: text("input", { mode: "json" }).$type<Record<string, unknown>>().notNull().$defaultFn(() => ({})),
   csvName: text("csv_name"),
   error: text("error", { mode: "json" }).$type<{ code: string; message: string; hint?: string } | null>(),

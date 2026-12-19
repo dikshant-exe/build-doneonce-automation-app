@@ -1,3 +1,7 @@
+## New in 0.8.4
+
+- **An agent sees only its own runs:** runs prepared through an agent key are tagged with that agent. An agent key can read the status, outputs and cancel only runs it prepared, never yours or another agent's. Your own access sees everything. Runs made before this update belong to no agent, so agent keys cannot see them.
+
 ## New in 0.8.3
 
 - **Each agent key has its own request limit** (120 a minute), so one noisy tool cannot block the others.
@@ -14,7 +18,7 @@ Fixes from an independent security review of the code.
 - **Agent batches:** the row limit now applies to runs prepared by an outside agent too, and a failed preparation leaves no half-made run.
 - **Sign-in storage:** the encrypted copy is read back and checked before the plain folder is removed, and a half-finished unlock can never replace the complete encrypted copy.
 
-Known limits: the download size cap is checked after the browser has saved the file; an agent with "read" permission can read the outputs of any run.
+Known limits: the download size cap is checked after the browser has saved the file;
 
 ## New in 0.8.1
 

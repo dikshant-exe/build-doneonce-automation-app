@@ -69,7 +69,13 @@ const TOOLS = [
   { name: "cancel_run", description: "Cancel a queued, paused or running run at the next checkpoint.", inputSchema: { type: "object", properties: { runId: { type: "string" } }, required: ["runId"] } },
 ];
 
-async function callTool(name: string, args: Record<string, unknown>): Promise<unknown> {
+async function callTool(name: string, args: Record<string, unknown>, agentId?: string): Promise<unknown> {
+  /** An agent key sees only the runs that agent prepared. The owner sees all. */
+  const myRun = async (id: unknown) => {
+    const run = await getRun(String(id ?? ""));
+    if (!run || (agentId && run.agentId !== agentId)) throw new Error("Run not found");
+    return run;
+  };
   switch (name) {
     case "list_workflows": {
       const rows = await listWorkflows();
@@ -116,6 +122,7 @@ async function callTool(name: string, args: Record<string, unknown>): Promise<un
           mode: "batch",
           csvName: String(args.csvName ?? "imported.csv"),
           source: "mcp",
+          agentId,
           status: "queued",
         });
         const blocked = new Map<number, { code: string; message: string; hint?: string }[]>();
@@ -154,7 +161,7 @@ async function callTool(name: string, args: Record<string, unknown>): Promise<un
 
       const issues = validateRunInput(spec, inputs);
       if (issues.length) throw new Error(`Invalid inputs: ${issues.map((i) => i.message).join(" ")}`);
-      const run = await createRun({ workflowId, workflowVersion: spec.version, mode: "single", input: inputs, source: "mcp", status: "queued" });
+      const run = await createRun({ workflowId, workflowVersion: spec.version, mode: "single", input: inputs, source: "mcp", agentId, status: "queued" });
       await createStepRows(run.id, spec);
       return {
         runId: run.id,
@@ -166,8 +173,7 @@ async function callTool(name: string, args: Record<string, unknown>): Promise<un
       };
     }
     case "get_run_status": {
-      const run = await getRun(String(args.runId ?? ""));
-      if (!run) throw new Error("Run not found");
+      const run = await myRun(args.runId);
       const items = await listBatchItems(run.id);
       const reviews = await listReviews(run.id);
       return {
@@ -181,8 +187,7 @@ async function callTool(name: string, args: Record<string, unknown>): Promise<un
       };
     }
     case "get_run_outputs": {
-      const run = await getRun(String(args.runId ?? ""));
-      if (!run) throw new Error("Run not found");
+      const run = await myRun(args.runId);
       const items = await listBatchItems(run.id);
       const reviews = await listReviews(run.id);
       return {
@@ -192,8 +197,7 @@ async function callTool(name: string, args: Record<string, unknown>): Promise<un
       };
     }
     case "cancel_run": {
-      const run = await getRun(String(args.runId ?? ""));
-      if (!run) throw new Error("Run not found");
+      const run = await myRun(args.runId);
       await controlRun(run.id, "cancel");
       const after = await getRun(run.id);
       return { runId: run.id, status: after?.status };
@@ -229,7 +233,7 @@ export async function POST(req: Request) {
 
   try {
     if (rpc.method === "initialize") {
-      return respond({ protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "doneonce", version: "0.8.3" } });
+      return respond({ protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "doneonce", version: "0.8.4" } });
     }
     if (rpc.method === "notifications/initialized") return respond({});
     if (rpc.method === "tools/list") return respond({ tools: TOOLS.filter((t) => allowed(t.name, agent)) });
@@ -244,7 +248,7 @@ export async function POST(req: Request) {
         return respond({ content: [{ type: "text", text: `Error: "${name.slice(0, 40)}" is turned off for this agent in Dohoro's Settings (Connected agents).` }], isError: true });
       }
       try {
-        const result = await callTool(name, args);
+        const result = await callTool(name, args, agent?.id);
         audit({ tool: name, agent: who, outcome: "ok", args: argNames, target });
         return respond({ content: [{ type: "text", text: JSON.stringify(result, null, 2) }], structuredContent: result as Record<string, unknown> });
       } catch (err) {

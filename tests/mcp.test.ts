@@ -166,6 +166,19 @@ describe("agent keys", () => {
     assert.equal((await call(preparer.token, "cancel_run", { runId: "x" })).json.result.isError, true);
   });
 
+  it("an agent can see only the runs it prepared, never the owner's or another agent's", async () => {
+    const wid = (await api("/api/workflows")).json.workflows[0].id as string;
+    const input = { recipient: "a@example.com", subject: "S", message: "M", attachment: "INV-1041" };
+    const owners = (await tool("prepare_run", { workflowId: wid, inputs: input })).structuredContent.runId as string;
+    const mine = (await call(preparer.token, "prepare_run", { workflowId: wid, inputs: input })).json.result.structuredContent?.runId as string;
+    assert.ok(mine, "the agent prepared its own run");
+    const status = async (token: string, runId: string) => (await call(token, "get_run_status", { runId })).json.result;
+    assert.equal((await status(preparer.token, mine)).isError, undefined, "it sees its own run");
+    assert.equal((await status(preparer.token, owners)).isError, true, "but not the owner's");
+    assert.equal((await status(reader.token, mine)).isError, true, "and another agent cannot see it");
+    assert.equal((await tool("get_run_status", { runId: mine })).isError, undefined, "the owner sees every run");
+  });
+
   it("each agent key has its own request budget, so one noisy agent does not block the others", async () => {
     let limited = 0;
     for (let i = 0; i < 130; i++) if ((await asAgent(preparer.token, "/api/mcp", { jsonrpc: "2.0", id: i, method: "tools/list" })).status === 429) limited++;
