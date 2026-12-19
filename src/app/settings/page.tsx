@@ -364,7 +364,7 @@ export default function SettingsPage() {
 
       <p className="text-xs text-[var(--ink-soft)]">
         Dohoro {version} ·{" "}
-        <a className="underline" href="https://github.com/dikshant-exe/build-doneonce-automation-app/releases/latest" target="_blank" rel="noreferrer">
+        <a className="underline" href="https://github.com/dikshant-exe/dohoro/releases/latest" target="_blank" rel="noreferrer">
           Check for a newer version
         </a>
       </p>

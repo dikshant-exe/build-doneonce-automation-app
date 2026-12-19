@@ -239,7 +239,16 @@ export async function createBatchItems(
     error?: { code: string; message: string; hint?: string } | null;
   }[],
 ) {
-  return db.insert(batchItems).values(items.map((i) => ({ runId, ...i }))).returning();
+  // SQLite allows only so many values in one statement, so a long file goes in as several,
+  // all or nothing, and the rows come back in the order they were given.
+  const CHUNK = 250;
+  return db.transaction(async (tx) => {
+    const made: (typeof batchItems.$inferSelect)[] = [];
+    for (let at = 0; at < items.length; at += CHUNK) {
+      made.push(...(await tx.insert(batchItems).values(items.slice(at, at + CHUNK).map((i) => ({ runId, ...i }))).returning()));
+    }
+    return made;
+  });
 }
 
 export async function listBatchItems(runId: string) {

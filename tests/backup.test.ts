@@ -38,6 +38,14 @@ describe("backup and restore", () => {
     if (!c.ok) throw new Error("spec");
     const wf = await createWorkflowFromSpec({ ...c.spec, provenance: { ...c.spec.provenance, reviewedAt: new Date().toISOString() } }, { note: "t" });
     assert.ok(wf);
+    // The largest allowed file (5000 rows) must be stored, in order, in one piece.
+    const { createRun, createBatchItems, listBatchItems } = await import("../src/lib/store");
+    const big = await createRun({ workflowId: wf.id, workflowVersion: 1, mode: "batch", input: {} });
+    await createBatchItems(big.id, Array.from({ length: 5000 }, (_, i) => ({ rowIndex: i, rowKey: `k${i}`, input: { n: i }, status: "pending" })));
+    const stored = await listBatchItems(big.id);
+    assert.equal(stored.length, 5000);
+    assert.equal(stored[4999]!.rowIndex, 4999);
+    await assert.rejects(createBatchItems("no-such-run", [{ rowIndex: 0, rowKey: "a", input: {}, status: "pending" }]));
     const good = await createBackup();
     await stageRestore(good);
     const c2 = createClient({ url: `file:${join(pendingDir(), "doneonce.db")}` });
