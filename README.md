@@ -3,7 +3,7 @@
 Do a browser task once while Dohoro watches. Then repeat it for a whole list.
 It runs on your own computer.
 
-**[Website](https://dikshant-exe.github.io/build-doneonce-automation-app/)** · **[Download](../../releases/latest)**
+**[Website](https://dikshant-exe.github.io/dohoro/)** · **[Download](../../releases/latest)**
 
 ![Batch run](docs/screenshots/batch-run.png)
 
