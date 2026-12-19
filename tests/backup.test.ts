@@ -45,7 +45,7 @@ describe("backup and restore", () => {
     const stored = await listBatchItems(big.id);
     assert.equal(stored.length, 5000);
     assert.equal(stored[4999]!.rowIndex, 4999);
-    await assert.rejects(createBatchItems("no-such-run", [{ rowIndex: 0, rowKey: "a", input: {}, status: "pending" }]), undefined, "a bad batch leaves nothing half-stored");
+    await assert.rejects(createBatchItems("no-such-run", [{ rowIndex: 0, rowKey: "a", input: {}, status: "pending" }]));
     const good = await createBackup();
     await stageRestore(good);
     const c2 = createClient({ url: `file:${join(pendingDir(), "doneonce.db")}` });
