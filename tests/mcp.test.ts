@@ -45,7 +45,7 @@ describe("MCP and workflow packages", () => {
   });
 
   it("answers every MCP tool, and preparing never starts a run", async () => {
-    assert.equal((await rpc("initialize")).result.serverInfo.name, "doneonce");
+    assert.equal((await rpc("initialize")).result.serverInfo.name, "dohoro");
     assert.equal((await rpc("tools/list")).result.tools.length, 6);
     assert.ok((await tool("list_workflows")).content[0].text.includes(workflowId));
     assert.ok((await tool("describe_workflow", { workflowId })).structuredContent.inputs.length);
