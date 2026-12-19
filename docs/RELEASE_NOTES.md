@@ -1,3 +1,7 @@
+## New in 0.8.3
+
+- **Each agent key has its own request limit** (120 a minute), so one noisy tool cannot block the others.
+
 ## New in 0.8.2
 
 Fixes from an independent security review of the code.

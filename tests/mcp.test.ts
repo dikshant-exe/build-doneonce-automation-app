@@ -166,6 +166,13 @@ describe("agent keys", () => {
     assert.equal((await call(preparer.token, "cancel_run", { runId: "x" })).json.result.isError, true);
   });
 
+  it("each agent key has its own request budget, so one noisy agent does not block the others", async () => {
+    let limited = 0;
+    for (let i = 0; i < 130; i++) if ((await asAgent(preparer.token, "/api/mcp", { jsonrpc: "2.0", id: i, method: "tools/list" })).status === 429) limited++;
+    assert.ok(limited > 0, "the noisy agent is slowed down");
+    assert.equal((await asAgent(reader.token, "/api/mcp", { jsonrpc: "2.0", id: 1, method: "tools/list" })).status, 200, "the other agent is unaffected");
+  });
+
   it("an agent key cannot be used anywhere else in Dohoro", async () => {
     for (const [path, body] of [["/api/workflows", {}], ["/api/settings", { action: "agent-create", name: "x" }], ["/api/backup", {}], ["/api/runs", {}], ["/api/erase", { confirm: "ERASE" }]] as const) {
       const r = await asAgent(reader.token, path, body);

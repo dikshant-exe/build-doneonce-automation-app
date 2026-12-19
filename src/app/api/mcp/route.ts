@@ -12,6 +12,21 @@ import { agentForToken, AGENT_PREFIX } from "@/lib/agents";
 
 export const dynamic = "force-dynamic";
 
+const AGENT_PER_MINUTE = 120;
+const hits = new Map<string, number[]>();
+/** True while the agent is within its budget for the last minute. */
+function agentBudget(id: string): boolean {
+  const now = Date.now();
+  const recent = (hits.get(id) ?? []).filter((t) => now - t < 60_000);
+  if (recent.length >= AGENT_PER_MINUTE) {
+    hits.set(id, recent);
+    return false;
+  }
+  recent.push(now);
+  hits.set(id, recent);
+  return true;
+}
+
 /**
  * Minimal MCP surface over JSON-RPC 2.0.
  *
@@ -200,6 +215,8 @@ export async function POST(req: Request) {
   const agent = bearer.startsWith(AGENT_PREFIX) ? agentForToken(bearer) : null;
   if (bearer.startsWith(AGENT_PREFIX) && !agent) return jsonError("That agent key is not valid. It may have been removed.", 401);
   const who = agent?.name ?? "owner";
+  // One noisy agent must not use up the whole allowance: each key gets its own budget.
+  if (agent && !agentBudget(agent.id)) return jsonError("This agent is sending too many requests. Slow down and try again in a minute.", 429);
   let rpc: JsonRpc;
   try {
     rpc = await readJson(req);
@@ -212,7 +229,7 @@ export async function POST(req: Request) {
 
   try {
     if (rpc.method === "initialize") {
-      return respond({ protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "doneonce", version: "0.8.2" } });
+      return respond({ protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "doneonce", version: "0.8.3" } });
     }
     if (rpc.method === "notifications/initialized") return respond({});
     if (rpc.method === "tools/list") return respond({ tools: TOOLS.filter((t) => allowed(t.name, agent)) });
