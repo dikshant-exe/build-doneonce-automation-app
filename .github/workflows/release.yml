@@ -30,14 +30,38 @@ jobs:
       matrix:
         os: [windows-latest, macos-latest, macos-15-intel, ubuntu-latest]
     runs-on: ${{ matrix.os }}
+    env:
+      HAS_CERT: ${{ secrets.CSC_LINK != '' || secrets.WIN_CSC_LINK != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      - run: npm run desktop:dist
+      # Unsigned build, used whenever no signing certificate is stored in the repository's secrets.
+      - name: Build installers (unsigned)
+        if: env.HAS_CERT != 'true'
+        run: npm run desktop:dist
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      # Signed build. Needs the secrets listed in docs/RELEASE_BLOCKERS.md. Notarization runs only on macOS.
+      - name: Build installers (signed)
+        if: env.HAS_CERT == 'true'
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = macOS ] && [ -n "$APPLE_TEAM_ID" ]; then
+            npm run desktop:dist -- -c.mac.notarize=true
+          else
+            npm run desktop:dist
+          fi
+        env:
+          # Mac certificate only on Mac runners; Windows certificate only on Windows runners.
+          CSC_LINK: ${{ runner.os == 'macOS' && secrets.CSC_LINK || '' }}
+          CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && secrets.CSC_KEY_PASSWORD || '' }}
+          WIN_CSC_LINK: ${{ runner.os == 'Windows' && secrets.WIN_CSC_LINK || '' }}
+          WIN_CSC_KEY_PASSWORD: ${{ runner.os == 'Windows' && secrets.WIN_CSC_KEY_PASSWORD || '' }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       # The packaged app has to start and show its first page.
       - name: Start the packaged app
         shell: bash
